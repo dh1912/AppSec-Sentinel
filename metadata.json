@@ -1,0 +1,6 @@
+{
+  "name": "AppSec Sentinel",
+  "description": "Hệ thống quản lý, phát hiện và cảnh báo tấn công mạng ứng dụng (SQLi, XSS, Brute-force, DDoS, FIM) kèm lộ trình đồ án Python FastAPI + PostgreSQL + Redis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
