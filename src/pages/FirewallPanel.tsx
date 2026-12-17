@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Ban, Check, Copy, Plus, ShieldCheck, Trash2, Unlock } from 'lucide-react';
+import { Ban, Check, Copy, Plus, RefreshCw, ShieldCheck, Trash2, Unlock } from 'lucide-react';
 import type { BlockedIpEntry, EnforcementLayer, WhitelistEntry } from '../types';
 
 interface FirewallPanelProps {
   blockedIps: BlockedIpEntry[];
   whitelist: WhitelistEntry[];
+  dataSourceMode?: 'simulation' | 'fastapi';
   onManualBlock: (data: {
     ip: string;
     reason: string;
@@ -12,8 +13,83 @@ interface FirewallPanelProps {
     ttlMinutes: number;
   }) => Promise<boolean>;
   onUnblock: (ip: string) => Promise<void>;
+  onResync?: () => Promise<void>;
   onAddWhitelist: (ip: string, label: string) => Promise<boolean>;
   onRemoveWhitelist: (ip: string) => Promise<void>;
+}
+
+function enforcementStatusLabel(
+  status: string | undefined,
+  dataSourceMode: 'simulation' | 'fastapi' | undefined,
+): { label: string; className: string } {
+  if (status === 'simulation_only' || (!status && dataSourceMode !== 'fastapi')) {
+    return {
+      label: 'Chỉ mô phỏng (Simulation)',
+      className: 'text-amber-600 dark:text-amber-400',
+    };
+  }
+  switch (status) {
+    case 'iptables_and_nginx_enforced':
+      return {
+        label: 'Đã đồng bộ Nginx WAF & iptables',
+        className: 'text-emerald-600 dark:text-emerald-400',
+      };
+    case 'iptables_disabled_nginx_only':
+      return {
+        label: 'Nginx WAF (iptables đang tắt)',
+        className: 'text-blue-600 dark:text-blue-400',
+      };
+    case 'iptables_unsupported_nginx_only':
+      return {
+        label: 'Nginx WAF (iptables không khả dụng)',
+        className: 'text-amber-600 dark:text-amber-400',
+      };
+    case 'iptables_permission_denied_nginx_only':
+      return {
+        label: 'Nginx WAF (thiếu quyền iptables)',
+        className: 'text-amber-600 dark:text-amber-400',
+      };
+    case 'nginx_conf_synced':
+      return {
+        label: 'Đã ghi blocked_ips.conf (Nginx WAF)',
+        className: 'text-blue-600 dark:text-blue-400',
+      };
+    case 'redis_failed_nginx_only':
+      return {
+        label: 'Chỉ ghi Nginx WAF (Redis lỗi)',
+        className: 'text-amber-600 dark:text-amber-400',
+      };
+    case 'redis_only_nginx_sync_failed':
+      return {
+        label: 'Chỉ lưu Redis (lỗi ghi Nginx conf)',
+        className: 'text-red-600 dark:text-red-400',
+      };
+    case 'iptables_only_redis_nginx_failed':
+      return {
+        label: 'Chỉ chặn iptables (Redis/Nginx lỗi)',
+        className: 'text-amber-600 dark:text-amber-400',
+      };
+    case 'unblock_redis_failed':
+      return {
+        label: 'Gỡ chặn chưa hoàn tất (Redis lỗi — cần đồng bộ lại)',
+        className: 'text-red-600 dark:text-red-400',
+      };
+    case 'unblock_nginx_sync_failed':
+      return {
+        label: 'Gỡ chặn chưa đồng bộ Nginx conf',
+        className: 'text-red-600 dark:text-red-400',
+      };
+    case 'trusted_proxy_protected':
+      return {
+        label: 'Proxy tin cậy được miễn trừ tự động chặn',
+        className: 'text-blue-600 dark:text-blue-400',
+      };
+    default:
+      return {
+        label: 'Chưa xác định trạng thái lớp chặn',
+        className: 'text-slate-500 dark:text-slate-400',
+      };
+  }
 }
 
 function formatRemaining(expiresAt: string | null): string {
@@ -27,8 +103,10 @@ function formatRemaining(expiresAt: string | null): string {
 export function FirewallPanel({
   blockedIps,
   whitelist,
+  dataSourceMode = 'simulation',
   onManualBlock,
   onUnblock,
+  onResync,
   onAddWhitelist,
   onRemoveWhitelist,
 }: FirewallPanelProps) {
@@ -108,9 +186,21 @@ export function FirewallPanel({
                 Danh sách IP Đang Bị Chặn ({blockedIps.length})
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Đồng bộ tự động từ Redis TTL sang Nginx WAF (`deny`) và Linux `iptables`
+                {dataSourceMode === 'fastapi'
+                  ? 'Đồng bộ Redis TTL sang Nginx WAF (`blocked_ips.conf`) và hiển thị trạng thái thực thi `iptables` thực tế'
+                  : 'Chế độ mô phỏng: danh sách chặn lưu nội bộ để kiểm thử, chưa áp dụng lên Nginx WAF hoặc iptables thật'}
               </p>
             </div>
+            {dataSourceMode === 'fastapi' && onResync && (
+              <button
+                type="button"
+                onClick={onResync}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 whitespace-nowrap cursor-pointer"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Đồng bộ lại lớp chặn
+              </button>
+            )}
           </div>
 
           <form
@@ -176,25 +266,28 @@ export function FirewallPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                  {blockedIps.map((item) => (
-                    <tr key={item.ip} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <div className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                          {item.ip}
-                        </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          {item.triggerType === 'Auto-Rule' ? 'Tự động' : 'Thủ công'} · {item.hitCount} lượt vi phạm
-                        </div>
-                      </td>
-                      <td className="py-3 px-4">
-                        <div className="text-slate-800 dark:text-slate-200">{item.reason}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {item.layer} · {item.attackType}
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 font-mono tabular-nums text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                        {formatRemaining(item.expiresAt)}
-                      </td>
+                  {blockedIps.map((item) => {
+                    const enf = enforcementStatusLabel(item.enforcementStatus, dataSourceMode);
+                    return (
+                      <tr key={item.ip} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <div className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                            {item.ip}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            {item.triggerType === 'Auto-Rule' ? 'Tự động' : 'Thủ công'} · {item.hitCount} lượt vi phạm
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-slate-800 dark:text-slate-200">{item.reason}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.layer} · {item.attackType} ·{' '}
+                            <span className={`font-medium ${enf.className}`}>{enf.label}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 font-mono tabular-nums text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                          {formatRemaining(item.expiresAt)}
+                        </td>
                       <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
                         <button
                           type="button"
@@ -213,8 +306,9 @@ export function FirewallPanel({
                           Gỡ chặn
                         </button>
                       </td>
-                    </tr>
-                  ))}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

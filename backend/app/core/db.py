@@ -45,6 +45,7 @@ class BlockedIpModel(Base):
     trigger_type: Mapped[str] = mapped_column(String(16), default="Auto-Rule")
     attack_type: Mapped[str] = mapped_column(String(32), default="Policy")
     layer: Mapped[str] = mapped_column(String(32), default="WAF Nginx")
+    enforcement_status: Mapped[str] = mapped_column(String(64), default="nginx_conf_synced")
     blocked_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -81,10 +82,11 @@ class VulnFindingModel(Base):
     __tablename__ = "vuln_findings"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    cve_id: Mapped[str] = mapped_column(String(32), unique=True)
+    finding_key: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    cve_id: Mapped[str] = mapped_column(String(64), index=True)
     title: Mapped[str] = mapped_column(Text)
     component: Mapped[str] = mapped_column(String(128))
-    cvss: Mapped[float] = mapped_column(Float, default=5.0)
+    cvss: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
     severity: Mapped[str] = mapped_column(String(16))
     remediation: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(16), default="Open")
@@ -106,6 +108,17 @@ class DetectionRuleModel(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auto_block: Mapped[bool] = mapped_column(Boolean, default=True)
     block_ttl_minutes: Mapped[int] = mapped_column(Integer, default=60)
+
+
+class AdminCredentialModel(Base):
+    __tablename__ = "admin_credentials"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="primary")
+    salt_b64: Mapped[str] = mapped_column(String(64))
+    password_hash_b64: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 DEFAULT_RULES = [
@@ -175,6 +188,24 @@ DEFAULT_RULES = [
 async def init_db() -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.exec_driver_sql(
+            "ALTER TABLE blocked_ips ADD COLUMN IF NOT EXISTS enforcement_status VARCHAR(64) DEFAULT 'nginx_conf_synced'"
+        )
+        await conn.exec_driver_sql(
+            "ALTER TABLE vuln_findings ALTER COLUMN cvss DROP NOT NULL"
+        )
+        await conn.exec_driver_sql(
+            "ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_cve_id_key"
+        )
+        await conn.exec_driver_sql(
+            "ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS finding_key VARCHAR(255)"
+        )
+        await conn.exec_driver_sql(
+            "UPDATE vuln_findings SET finding_key = cve_id || '::' || component WHERE finding_key IS NULL"
+        )
+        await conn.exec_driver_sql(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_vuln_findings_finding_key ON vuln_findings (finding_key)"
+        )
 
     async with AsyncSessionLocal() as session:
         existing_rules = (await session.execute(select(DetectionRuleModel))).scalars().all()

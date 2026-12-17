@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import AttackEventModel, DetectionRuleModel
+from app.core.security import redact_sensitive_text
 
 SQLI_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("UNION SELECT", re.compile(r"\bunion\s+(all\s+)?select\b", re.IGNORECASE)),
@@ -68,9 +69,12 @@ class DetectionResult:
     status: str
     auto_blocked: bool
     ttl_minutes: int
+    should_auto_block: bool = False
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        data = asdict(self)
+        data.pop("should_auto_block", None)
+        return data
 
 
 class DetectionEngine:
@@ -107,6 +111,21 @@ class DetectionEngine:
     async def _load_rules(self, db: AsyncSession) -> dict[str, DetectionRuleModel]:
         rows = (await db.execute(select(DetectionRuleModel))).scalars().all()
         return {r.id: r for r in rows}
+
+    async def update_event_block_status(
+        self,
+        db: AsyncSession,
+        event_code: str,
+        blocked: bool,
+    ) -> None:
+        row = (
+            await db.execute(select(AttackEventModel).where(AttackEventModel.event_code == event_code))
+        ).scalar_one_or_none()
+        if not row:
+            return
+        row.auto_blocked = bool(blocked)
+        row.status = "Blocked" if blocked else "Logged"
+        await db.commit()
 
     async def inspect_request(
         self,
@@ -150,14 +169,14 @@ class DetectionEngine:
                 bf_rule
                 and bf_rule.enabled
                 and "/auth/login" in event.endpoint.lower()
-                and event.status_code == 401
+                and event.status_code in (401, 429)
             ):
                 hits = await self.sliding_window_hit(
                     f"sentinel:win:bf:{event.source_ip}", bf_rule.window_seconds
                 )
-                if hits > bf_rule.threshold_value:
+                if hits >= bf_rule.threshold_value:
                     matched_rule = bf_rule
-                    matched_pattern = f"failed_logins={hits} > {bf_rule.threshold_value}/{bf_rule.window_seconds}s"
+                    matched_pattern = f"failed_logins={hits} >= {bf_rule.threshold_value}/{bf_rule.window_seconds}s"
 
         if not matched_rule:
             ddos_rule = rules.get("RULE-DDOS-01")
@@ -174,23 +193,26 @@ class DetectionEngine:
 
         now_iso = datetime.now(timezone.utc).isoformat()
         event_code = f"EVT-{uuid.uuid4().hex[:6].upper()}"
-        auto_blocked = bool(matched_rule.auto_block) and not is_whitelisted
-        event_status = "Blocked" if auto_blocked else "Logged"
+        should_auto_block = bool(matched_rule.auto_block) and not is_whitelisted
 
+        safe_endpoint = redact_sensitive_text(event.endpoint[:2000])
+        safe_payload = redact_sensitive_text(event.payload[:4000])
+
+        # Chỉ đánh dấu Blocked sau khi FirewallEnforcer thực thi chặn thành công
         record = AttackEventModel(
             event_code=event_code,
             source_ip=event.source_ip,
             origin=event.origin,
             method=event.method.upper(),
-            endpoint=event.endpoint,
+            endpoint=safe_endpoint,
             attack_type=matched_rule.attack_type,
             severity=matched_rule.severity,
             rule_id=matched_rule.id,
             rule_name=matched_rule.name,
-            payload=event.payload[:4000],
+            payload=safe_payload,
             matched_pattern=matched_pattern,
-            status=event_status,
-            auto_blocked=auto_blocked,
+            status="Logged",
+            auto_blocked=False,
         )
         db.add(record)
         await db.commit()
@@ -201,14 +223,15 @@ class DetectionEngine:
             source_ip=event.source_ip,
             origin=event.origin,
             method=event.method.upper(),
-            endpoint=event.endpoint,
+            endpoint=safe_endpoint,
             attack_type=matched_rule.attack_type,
             severity=matched_rule.severity,
             rule_id=matched_rule.id,
             rule_name=matched_rule.name,
-            payload=event.payload[:4000],
+            payload=safe_payload,
             matched_pattern=matched_pattern,
-            status=event_status,
-            auto_blocked=auto_blocked,
+            status="Logged",
+            auto_blocked=False,
             ttl_minutes=matched_rule.block_ttl_minutes,
+            should_auto_block=should_auto_block,
         )

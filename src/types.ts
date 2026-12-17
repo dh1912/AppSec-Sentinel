@@ -21,6 +21,7 @@ export interface AttackEvent {
   matchedPattern: string;
   status: EventStatus;
   autoBlocked: boolean;
+  isSimulated?: boolean;
 }
 
 export interface BlockedIpEntry {
@@ -29,6 +30,7 @@ export interface BlockedIpEntry {
   triggerType: 'Auto-Rule' | 'Manual';
   attackType: AttackType | 'Policy';
   layer: EnforcementLayer;
+  enforcementStatus?: string;
   blockedAt: string;
   expiresAt: string | null;
   hitCount: number;
@@ -47,8 +49,9 @@ export interface FimFileEntry {
   baselineSha256: string;
   currentSha256: string;
   lastChecked: string;
-  status: 'Verified' | 'Modified' | 'Missing';
+  status: 'Verified' | 'Modified' | 'Missing' | 'PendingApproval';
   changedBy?: string;
+  isSimulated?: boolean;
 }
 
 export interface VulnFinding {
@@ -56,10 +59,10 @@ export interface VulnFinding {
   cveId: string;
   title: string;
   component: string;
-  cvss: number;
-  severity: Severity;
+  cvss: number | null;
+  severity: Severity | 'Unknown';
   remediation: string;
-  status: 'Open' | 'Mitigated';
+  status: 'Open' | 'Mitigated' | 'Resolved';
   detectedAt: string;
 }
 
@@ -96,6 +99,8 @@ export interface RoadmapTask {
 }
 
 export interface SentinelSnapshot {
+  dataSourceMode?: 'simulation' | 'fastapi';
+  fastapiConfigured?: boolean;
   events: AttackEvent[];
   blockedIps: BlockedIpEntry[];
   whitelist: WhitelistEntry[];

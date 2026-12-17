@@ -18,7 +18,6 @@ interface OverviewPanelProps {
   loading: boolean;
   onSimulate: (scenario: 'sqli' | 'xss' | 'bruteforce' | 'ddos' | 'fim_tamper') => Promise<void>;
   onIngestCustom: (data: {
-    sourceIp: string;
     method: string;
     endpoint: string;
     payload: string;
@@ -82,7 +81,6 @@ export function OverviewPanel({
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [simulating, setSimulating] = useState<string | null>(null);
   const [showCustomForm, setShowCustomForm] = useState(false);
-  const [customIp, setCustomIp] = useState('203.113.152.77');
   const [customMethod, setCustomMethod] = useState('GET');
   const [customEndpoint, setCustomEndpoint] = useState('/api/v1/users?id=1');
   const [customPayload, setCustomPayload] = useState("id=1' OR 1=1--");
@@ -121,7 +119,6 @@ export function OverviewPanel({
     setSimulating('custom');
     try {
       await onIngestCustom({
-        sourceIp: customIp,
         method: customMethod,
         endpoint: customEndpoint,
         payload: customPayload,
@@ -131,8 +128,27 @@ export function OverviewPanel({
     }
   };
 
+  const isLiveFastApi = snapshot.dataSourceMode === 'fastapi';
+
   return (
     <div className="space-y-6">
+      <div
+        className={`px-4 py-2.5 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
+          isLiveFastApi
+            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-900 dark:text-emerald-200'
+            : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200'
+        }`}
+      >
+        <span>
+          {isLiveFastApi
+            ? 'Đang kết nối trực tiếp tới FastAPI Backend — hiển thị sự kiện và trạng thái chặn thực tế.'
+            : 'Đang chạy ở Chế độ Mô phỏng (Simulation) — dữ liệu mẫu và kịch bản thử nghiệm nội bộ, không phải lưu lượng chặn hệ thống thật.'}
+        </span>
+        <span className="font-mono text-[11px] font-semibold uppercase">
+          {isLiveFastApi ? 'LIVE: FASTAPI' : 'SIMULATION'}
+        </span>
+      </div>
+
       {/* 4-column KPI strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5">
@@ -144,7 +160,9 @@ export function OverviewPanel({
             {snapshot.stats.totalEvents24h}
           </div>
           <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Thu thập qua FastAPI Ingestion · Redis Stream
+            {isLiveFastApi
+              ? 'Thu thập qua FastAPI Ingestion · PostgreSQL / Redis'
+              : 'Dữ liệu mô phỏng · Bộ đếm sự kiện thực tế'}
           </div>
         </div>
 
@@ -217,52 +235,67 @@ export function OverviewPanel({
               </button>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Bắn sự kiện thật qua động cơ phát hiện để kiểm chứng cảnh báo trực tiếp và tự động chặn IP.
+              {isLiveFastApi
+                ? 'Đang ở FastAPI Live: sử dụng "Gửi Payload tùy chỉnh" để kiểm thử bộ phát hiện thực tế; kịch bản mô phỏng nhanh bị tắt.'
+                : 'Bắn sự kiện qua động cơ phát hiện để kiểm chứng cảnh báo trực tiếp và tự động chặn IP.'}
             </p>
 
             {!showCustomForm ? (
               <div className="mt-4 space-y-2">
+                {isLiveFastApi && (
+                  <div className="px-3 py-2 text-[11px] rounded-md bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400">
+                    Các kịch bản mô phỏng mẫu đã khóa trong chế độ Live. Hãy chuyển sang tab{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowCustomForm(true)}
+                      className="text-blue-600 dark:text-blue-400 font-medium underline cursor-pointer"
+                    >
+                      Gửi Payload tùy chỉnh
+                    </button>
+                    .
+                  </div>
+                )}
                 <button
                   type="button"
-                  disabled={simulating !== null}
+                  disabled={simulating !== null || isLiveFastApi}
                   onClick={() => handleRunScenario('sqli')}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span>Thử nghiệm SQL Injection (UNION SELECT)</span>
                   <Play className="w-3.5 h-3.5 text-red-500 shrink-0" />
                 </button>
                 <button
                   type="button"
-                  disabled={simulating !== null}
+                  disabled={simulating !== null || isLiveFastApi}
                   onClick={() => handleRunScenario('xss')}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span>Thử nghiệm Stored XSS (&lt;script&gt;)</span>
                   <Play className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 </button>
                 <button
                   type="button"
-                  disabled={simulating !== null}
+                  disabled={simulating !== null || isLiveFastApi}
                   onClick={() => handleRunScenario('bruteforce')}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span>Thử nghiệm Brute-force Đăng nhập (16 req)</span>
                   <Play className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 </button>
                 <button
                   type="button"
-                  disabled={simulating !== null}
+                  disabled={simulating !== null || isLiveFastApi}
                   onClick={() => handleRunScenario('ddos')}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span>Thử nghiệm HTTP DDoS Flood (214 req/10s)</span>
                   <Play className="w-3.5 h-3.5 text-red-500 shrink-0" />
                 </button>
                 <button
                   type="button"
-                  disabled={simulating !== null}
+                  disabled={simulating !== null || isLiveFastApi}
                   onClick={() => handleRunScenario('fim_tamper')}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-800 dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <span>Giả lập sửa đổi tệp cấu hình FIM</span>
                   <Play className="w-3.5 h-3.5 text-blue-500 shrink-0" />
@@ -270,15 +303,10 @@ export function OverviewPanel({
               </div>
             ) : (
               <form onSubmit={handleCustomSubmit} className="mt-4 space-y-2.5">
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={customIp}
-                    onChange={(e) => setCustomIp(e.target.value)}
-                    placeholder="IP nguồn"
-                    className="px-2.5 py-1.5 text-xs font-mono rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                    required
-                  />
+                <div className="grid grid-cols-3 gap-2 items-center">
+                  <div className="col-span-2 px-2.5 py-1.5 text-[11px] rounded-md border border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-950 text-slate-500 dark:text-slate-400 truncate">
+                    IP nguồn: Máy chủ tự xác định từ kết nối
+                  </div>
                   <select
                     value={customMethod}
                     onChange={(e) => setCustomMethod(e.target.value)}
@@ -318,7 +346,7 @@ export function OverviewPanel({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
-            Mẹo bảo vệ đồ án: Thử gửi IP trong Whitelist (<span className="font-mono">10.0.0.10</span>) để chứng minh cơ chế chống tự khóa nhầm.
+            Ghi chú bảo mật: IP nguồn luôn được máy chủ xác định từ proxy tin cậy; thử chặn IP trong Whitelist (<span className="font-mono">10.0.0.10</span>) ở tab Firewall để kiểm chứng chống tự khóa nhầm.
           </div>
         </div>
       </div>
@@ -442,8 +470,15 @@ export function OverviewPanel({
                           </div>
                         </td>
                         <td className="py-2.5 px-4 max-w-xs">
-                          <div className="text-slate-900 dark:text-slate-100 font-medium truncate">
-                            {ev.attackType} · <span className="font-mono font-normal">{ev.method} {ev.endpoint}</span>
+                          <div className="text-slate-900 dark:text-slate-100 font-medium truncate flex items-center gap-1.5">
+                            <span>{ev.attackType}</span>
+                            {ev.isSimulated && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
+                                Mô phỏng
+                              </span>
+                            )}
+                            <span>·</span>
+                            <span className="font-mono font-normal truncate">{ev.method} {ev.endpoint}</span>
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                             {ev.ruleId} · {ev.matchedPattern}
@@ -469,8 +504,13 @@ export function OverviewPanel({
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                  {selectedEvent.id} · {formatTime(selectedEvent.timestamp)}
+                <div className="text-xs text-slate-500 dark:text-slate-400 font-mono flex items-center gap-2">
+                  <span>{selectedEvent.id} · {formatTime(selectedEvent.timestamp)}</span>
+                  {selectedEvent.isSimulated && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                      Mô phỏng
+                    </span>
+                  )}
                 </div>
                 <h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-slate-100">
                   {selectedEvent.ruleName}

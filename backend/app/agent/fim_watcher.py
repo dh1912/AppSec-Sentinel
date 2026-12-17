@@ -1,12 +1,20 @@
 import hashlib
+import json
+import logging
 import os
+import uuid
 from datetime import datetime, timezone
-from typing import Iterable
 
 import httpx
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
 
+from app.core.config import settings
+from app.core.db import AttackEventModel, FimBaselineModel
+
+logger = logging.getLogger("appsec.fim")
 IGNORED_SUFFIXES = (".swp", ".tmp", ".pyc", "~")
 
 
@@ -18,35 +26,361 @@ def compute_sha256(file_path: str) -> str:
     return digest.hexdigest()
 
 
-def build_initial_baselines(paths: Iterable[str]) -> dict[str, str]:
-    baselines: dict[str, str] = {}
+def is_path_within_watch_roots(raw_path: str, watch_paths: list[str]) -> tuple[bool, str]:
+    """Kiểm tra đường dẫn tệp (kể cả sau khi giải quyết symlink) nằm bên trong các thư mục/tệp FIM được cấu hình."""
+    clean = raw_path.strip()
+    if not clean:
+        return False, ""
+    real_target = os.path.realpath(clean)
+    if real_target.endswith(IGNORED_SUFFIXES) or "__pycache__" in real_target:
+        return False, real_target
+
+    for root in watch_paths:
+        real_root = os.path.realpath(root)
+        if os.path.isfile(real_root) and real_target == real_root:
+            return True, real_target
+        try:
+            if os.path.commonpath([real_target, real_root]) == real_root:
+                return True, real_target
+        except ValueError:
+            continue
+    return False, real_target
+
+
+def _discover_watched_files(paths: list[str], max_files: int | None = None) -> list[str]:
+    cap = max_files if max_files is not None else settings.max_fim_baselines
+    discovered: list[str] = []
+    seen_real: set[str] = set()
+
     for target in paths:
-        if os.path.isfile(target) and not target.endswith(IGNORED_SUFFIXES):
-            baselines[target] = compute_sha256(target)
+        if len(discovered) >= cap:
+            break
+        ok, real_target = is_path_within_watch_roots(target, paths)
+        if os.path.isfile(target):
+            if ok and real_target not in seen_real and not os.path.islink(target):
+                seen_real.add(real_target)
+                discovered.append(real_target)
         elif os.path.isdir(target):
-            for root, _, files in os.walk(target):
-                if "__pycache__" in root:
-                    continue
+            for root, dirs, files in os.walk(target, followlinks=False):
+                dirs[:] = [d for d in dirs if d != "__pycache__" and not os.path.islink(os.path.join(root, d))]
                 for name in files:
-                    if name.endswith(IGNORED_SUFFIXES):
-                        continue
                     full_path = os.path.join(root, name)
-                    baselines[full_path] = compute_sha256(full_path)
+                    if os.path.islink(full_path):
+                        continue
+                    ok_file, real_file = is_path_within_watch_roots(full_path, paths)
+                    if ok_file and os.path.isfile(real_file) and real_file not in seen_real:
+                        seen_real.add(real_file)
+                        discovered.append(real_file)
+                        if len(discovered) >= cap:
+                            break
+                if len(discovered) >= cap:
+                    break
+    return sorted(discovered)
+
+
+async def scan_fim_baselines_now(
+    db: AsyncSession,
+    baselines: dict[str, str],
+    redis_client=None,
+) -> dict[str, int]:
+    """Đọc lại toàn bộ tệp FIM đang theo dõi trên đĩa, tính SHA-256 thật và đồng bộ trạng thái (không tự duyệt tệp chưa có baseline)."""
+    rows = (await db.execute(select(FimBaselineModel))).scalars().all()
+    now = datetime.now(timezone.utc)
+    modified_count = 0
+    missing_count = 0
+    pending_count = 0
+    new_alerts: list[dict] = []
+
+    for row in rows:
+        abs_path = os.path.realpath(row.file_path)
+
+        # Bản ghi chưa được quản trị viên duyệt làm baseline
+        if row.status == "PendingApproval" or not row.baseline_sha256:
+            if not os.path.exists(abs_path) or not os.path.isfile(abs_path):
+                missing_count += 1
+                row.status = "Missing"
+                row.current_sha256 = ""
+                row.last_checked = now
+            else:
+                try:
+                    row.current_sha256 = compute_sha256(abs_path)
+                    row.status = "PendingApproval"
+                    row.last_checked = now
+                    pending_count += 1
+                except (FileNotFoundError, PermissionError, OSError):
+                    missing_count += 1
+                    row.status = "Missing"
+                    row.current_sha256 = ""
+                    row.last_checked = now
+            continue
+
+        baselines[os.path.abspath(row.file_path)] = row.baseline_sha256
+        baselines[abs_path] = row.baseline_sha256
+
+        if not os.path.exists(abs_path) or not os.path.isfile(abs_path):
+            missing_count += 1
+            was_alerted = row.status == "Missing"
+            row.status = "Missing"
+            row.current_sha256 = ""
+            row.last_checked = now
+            if not was_alerted:
+                event_code = f"EVT-{uuid.uuid4().hex[:6].upper()}"
+                db.add(
+                    AttackEventModel(
+                        event_code=event_code,
+                        source_ip="127.0.0.1",
+                        origin="Host nội bộ · FIM Manual Scan",
+                        method="FS_DELETE",
+                        endpoint=row.file_path,
+                        attack_type="FIM",
+                        severity="Critical",
+                        rule_id="RULE-FIM-01",
+                        rule_name="Tệp cấu hình giám sát bị xóa hoặc không tồn tại",
+                        payload=f"baseline={row.baseline_sha256[:16]}... != current=MISSING",
+                        matched_pattern="FIM_MISSING_ON_SCAN",
+                        status="Logged",
+                        auto_blocked=False,
+                    )
+                )
+                new_alerts.append(
+                    {"event_code": event_code, "attack_type": "FIM", "path": row.file_path, "status": "Missing"}
+                )
+            continue
+
+        try:
+            current_hash = compute_sha256(abs_path)
+        except (FileNotFoundError, PermissionError, OSError) as exc:
+            logger.warning("Không thể đọc tệp FIM %s: %s", abs_path, exc)
+            missing_count += 1
+            was_alerted = row.status == "Missing"
+            row.status = "Missing"
+            row.current_sha256 = ""
+            row.last_checked = now
+            if not was_alerted:
+                event_code = f"EVT-{uuid.uuid4().hex[:6].upper()}"
+                db.add(
+                    AttackEventModel(
+                        event_code=event_code,
+                        source_ip="127.0.0.1",
+                        origin="Host nội bộ · FIM Manual Scan",
+                        method="FS_READ_ERROR",
+                        endpoint=row.file_path,
+                        attack_type="FIM",
+                        severity="Critical",
+                        rule_id="RULE-FIM-01",
+                        rule_name="Không thể đọc tệp giám sát FIM trên đĩa",
+                        payload=f"error={type(exc).__name__}",
+                        matched_pattern="FIM_UNREADABLE_ON_SCAN",
+                        status="Logged",
+                        auto_blocked=False,
+                    )
+                )
+                new_alerts.append(
+                    {"event_code": event_code, "attack_type": "FIM", "path": row.file_path, "status": "Missing"}
+                )
+            continue
+
+        row.current_sha256 = current_hash
+        row.last_checked = now
+        if current_hash != row.baseline_sha256:
+            modified_count += 1
+            was_modified = row.status == "Modified"
+            row.status = "Modified"
+            if not was_modified:
+                event_code = f"EVT-{uuid.uuid4().hex[:6].upper()}"
+                db.add(
+                    AttackEventModel(
+                        event_code=event_code,
+                        source_ip="127.0.0.1",
+                        origin="Host nội bộ · FIM Manual Scan",
+                        method="FS_WRITE",
+                        endpoint=row.file_path,
+                        attack_type="FIM",
+                        severity="Critical",
+                        rule_id="RULE-FIM-01",
+                        rule_name="Phát hiện sai lệch mã băm SHA-256 khi quét FIM",
+                        payload=f"baseline={row.baseline_sha256[:16]}... != current={current_hash[:16]}...",
+                        matched_pattern="FIM_MODIFIED_ON_SCAN",
+                        status="Logged",
+                        auto_blocked=False,
+                    )
+                )
+                new_alerts.append(
+                    {"event_code": event_code, "attack_type": "FIM", "path": row.file_path, "status": "Modified"}
+                )
+        else:
+            row.status = "Verified"
+            row.changed_by = None
+
+    await db.commit()
+    if redis_client is not None:
+        for alert in new_alerts:
+            try:
+                await redis_client.publish("sentinel:alerts", json.dumps(alert))
+            except Exception:
+                pass
+    return {
+        "checked_count": len(rows),
+        "modified_count": modified_count,
+        "missing_count": missing_count,
+        "pending_count": pending_count,
+    }
+
+
+async def sync_fim_baselines_with_db(
+    db: AsyncSession,
+    watch_paths: list[str],
+) -> dict[str, str]:
+    """
+    Nạp baseline đã lưu trong PostgreSQL khi khởi động.
+    - Không tự động tin cậy tệp mới phát hiện: đánh dấu PendingApproval và tạo cảnh báo để quản trị viên duyệt.
+    - Chỉ nạp các tệp đã có baseline đã duyệt vào dict watcher.
+    """
+    existing_rows = (await db.execute(select(FimBaselineModel))).scalars().all()
+    db_map: dict[str, FimBaselineModel] = {os.path.realpath(r.file_path): r for r in existing_rows}
+    baselines: dict[str, str] = {}
+    for row in existing_rows:
+        if row.baseline_sha256 and row.status != "PendingApproval":
+            baselines[os.path.abspath(row.file_path)] = row.baseline_sha256
+            baselines[os.path.realpath(row.file_path)] = row.baseline_sha256
+
+    discovered_files = _discover_watched_files(watch_paths)
+    now = datetime.now(timezone.utc)
+    total_records = len(db_map)
+
+    # 1. Ghi nhận tệp mới phát hiện ở trạng thái chờ duyệt (PendingApproval), KHÔNG auto-verify
+    for file_path in discovered_files:
+        if file_path not in db_map:
+            if total_records >= settings.max_fim_baselines:
+                logger.warning("Đạt giới hạn %s bản ghi FIM, bỏ qua tệp mới %s.", settings.max_fim_baselines, file_path)
+                break
+            try:
+                digest = compute_sha256(file_path)
+            except (FileNotFoundError, PermissionError, OSError):
+                continue
+            row = FimBaselineModel(
+                file_path=file_path,
+                service_name="Watched Config / Code",
+                baseline_sha256="",
+                current_sha256=digest,
+                status="PendingApproval",
+                changed_by="Chờ quản trị viên duyệt baseline",
+                last_checked=now,
+            )
+            db.add(row)
+            db.add(
+                AttackEventModel(
+                    event_code=f"EVT-{uuid.uuid4().hex[:6].upper()}",
+                    source_ip="127.0.0.1",
+                    origin="Host nội bộ · FIM Discovery",
+                    method="FS_CREATE",
+                    endpoint=file_path,
+                    attack_type="FIM",
+                    severity="High",
+                    rule_id="RULE-FIM-01",
+                    rule_name="Phát hiện tệp mới trong thư mục giám sát (chờ duyệt Baseline)",
+                    payload=f"baseline=NONE != current={digest[:16]}...",
+                    matched_pattern="FIM_NEW_FILE_PENDING",
+                    status="Logged",
+                    auto_blocked=False,
+                )
+            )
+            db_map[file_path] = row
+            total_records += 1
+
+    # 2. Kiểm tra lại các baseline đã được duyệt trong DB (không ghi đè baseline gốc khi sai lệch!)
+    for file_path, row in db_map.items():
+        if row.status == "PendingApproval" or not row.baseline_sha256:
+            continue
+        if not os.path.exists(file_path):
+            if row.status != "Missing":
+                row.status = "Missing"
+                row.current_sha256 = ""
+                row.last_checked = now
+                db.add(
+                    AttackEventModel(
+                        event_code=f"EVT-{uuid.uuid4().hex[:6].upper()}",
+                        source_ip="127.0.0.1",
+                        origin="Host nội bộ · FIM Startup Check",
+                        method="FS_DELETE",
+                        endpoint=file_path,
+                        attack_type="FIM",
+                        severity="Critical",
+                        rule_id="RULE-FIM-01",
+                        rule_name="Tệp cấu hình giám sát bị xóa khi khởi động lại",
+                        payload=f"baseline={row.baseline_sha256[:16]}... != current=MISSING",
+                        matched_pattern="FIM_MISSING_ON_BOOT",
+                        status="Logged",
+                        auto_blocked=False,
+                    )
+                )
+            else:
+                row.last_checked = now
+            continue
+
+        try:
+            current_hash = compute_sha256(file_path)
+        except (FileNotFoundError, PermissionError, OSError):
+            continue
+
+        row.current_sha256 = current_hash
+        row.last_checked = now
+        if current_hash != row.baseline_sha256:
+            if row.status != "Modified":
+                row.status = "Modified"
+                db.add(
+                    AttackEventModel(
+                        event_code=f"EVT-{uuid.uuid4().hex[:6].upper()}",
+                        source_ip="127.0.0.1",
+                        origin="Host nội bộ · FIM Startup Check",
+                        method="FS_WRITE",
+                        endpoint=file_path,
+                        attack_type="FIM",
+                        severity="Critical",
+                        rule_id="RULE-FIM-01",
+                        rule_name="Phát hiện sai lệch SHA-256 tồn tại từ trước khi khởi động",
+                        payload=f"baseline={row.baseline_sha256[:16]}... != current={current_hash[:16]}...",
+                        matched_pattern="FIM_MODIFIED_ON_BOOT",
+                        status="Logged",
+                        auto_blocked=False,
+                    )
+                )
+        else:
+            row.status = "Verified"
+
+    await db.commit()
     return baselines
 
 
 class IntegrityEventHandler(FileSystemEventHandler):
-    """Phase 1 FIM Daemon: theo dõi tạo/sửa/xóa tệp cấu hình và đối chiếu SHA-256."""
+    """Phase 1 FIM Daemon: theo dõi tạo/sửa/xóa/rename, chặn symlink thoát khỏi watch root và khử trùng lặp cảnh báo."""
 
-    def __init__(self, baselines: dict[str, str], ingest_url: str):
+    def __init__(
+        self,
+        baselines: dict[str, str],
+        ingest_url: str,
+        fim_token: str,
+        watch_paths: list[str] | None = None,
+    ):
         self.baselines = baselines
         self.ingest_url = ingest_url
+        self.fim_token = fim_token
+        self.watch_paths = watch_paths if watch_paths is not None else settings.fim_watch_paths
+        self._last_reported: dict[str, tuple[str, str]] = {}
 
     def _report(self, path: str, status: str, current_hash: str) -> None:
+        signature = (status, current_hash)
+        if self._last_reported.get(path) == signature:
+            return
+        self._last_reported[path] = signature
+        if len(self._last_reported) > 4096:
+            self._last_reported.clear()
+
         expected = self.baselines.get(path, "")
         try:
             httpx.post(
                 self.ingest_url,
+                headers={"X-FIM-Token": self.fim_token},
                 json={
                     "path": path,
                     "baseline_sha256": expected,
@@ -59,41 +393,77 @@ class IntegrityEventHandler(FileSystemEventHandler):
         except httpx.HTTPError:
             pass
 
-    def on_modified(self, event) -> None:
-        if event.is_directory or event.src_path.endswith(IGNORED_SUFFIXES):
+    def _check_path_integrity(self, raw_path: str, event_kind: str) -> None:
+        allowed, real_path = is_path_within_watch_roots(raw_path, self.watch_paths)
+        if not allowed or not real_path:
             return
-        path = event.src_path
-        if path not in self.baselines:
+        if os.path.islink(raw_path):
             return
+
+        abs_path = os.path.abspath(raw_path)
+        expected = self.baselines.get(real_path) or self.baselines.get(abs_path)
+
         try:
-            current_hash = compute_sha256(path)
-        except (FileNotFoundError, PermissionError, OSError):
+            current_hash = compute_sha256(real_path)
+        except FileNotFoundError:
+            if expected is not None:
+                self._report(real_path, "Missing", "")
             return
-        if current_hash != self.baselines[path]:
-            self._report(path, "Modified", current_hash)
+        except (PermissionError, OSError):
+            if expected is not None:
+                self._report(real_path, "Missing", "")
+            return
+
+        if expected is not None:
+            if current_hash != expected:
+                self._report(real_path, "Modified", current_hash)
+            else:
+                self._last_reported.pop(real_path, None)
+        elif event_kind in ("Created", "Moved"):
+            self._report(real_path, "PendingApproval", current_hash)
+
+    def on_modified(self, event) -> None:
+        if event.is_directory:
+            return
+        self._check_path_integrity(event.src_path, "Modified")
 
     def on_created(self, event) -> None:
-        if event.is_directory or event.src_path.endswith(IGNORED_SUFFIXES):
+        if event.is_directory:
             return
-        path = event.src_path
-        if path in self.baselines:
+        self._check_path_integrity(event.src_path, "Created")
+
+    def on_moved(self, event) -> None:
+        if event.is_directory:
             return
-        try:
-            current_hash = compute_sha256(path)
-        except (FileNotFoundError, PermissionError, OSError):
-            return
-        self._report(path, "Created", current_hash)
+        src_allowed, src_real = is_path_within_watch_roots(event.src_path, self.watch_paths)
+        src_abs = os.path.abspath(event.src_path)
+        if src_allowed and (src_real in self.baselines or src_abs in self.baselines) and not os.path.exists(src_real):
+            self._report(src_real, "Missing", "")
+        self._check_path_integrity(event.dest_path, "Moved")
 
     def on_deleted(self, event) -> None:
         if event.is_directory:
             return
-        if event.src_path in self.baselines:
-            self._report(event.src_path, "Missing", "")
+        src_abs = os.path.abspath(event.src_path)
+        src_real = os.path.realpath(event.src_path)
+        target = src_real if src_real in self.baselines else (src_abs if src_abs in self.baselines else None)
+        if target:
+            self._report(target, "Missing", "")
 
 
-def start_fim_observer(watch_paths: list[str], ingest_url: str) -> Observer:
-    baselines = build_initial_baselines(watch_paths)
-    handler = IntegrityEventHandler(baselines=baselines, ingest_url=ingest_url)
+def start_fim_observer(
+    watch_paths: list[str],
+    ingest_url: str,
+    baselines: dict[str, str],
+    fim_token: str | None = None,
+) -> Observer:
+    token = fim_token or settings.fim_agent_token
+    handler = IntegrityEventHandler(
+        baselines=baselines,
+        ingest_url=ingest_url,
+        fim_token=token,
+        watch_paths=watch_paths,
+    )
     observer = Observer()
     for folder in watch_paths:
         if os.path.exists(folder):

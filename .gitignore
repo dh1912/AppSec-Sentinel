@@ -10,3 +10,6 @@ coverage/
 __pycache__/
 *.py[cod]
 .aistudio/
+backend/nginx/certs/*.crt
+backend/nginx/certs/*.key
+backend/nginx/certs/*.pem
