@@ -1,34 +1,51 @@
-FROM node:22-alpine AS builder
+# syntax=docker/dockerfile:1
+
+# ---------------------------------------------------------------------------
+# Stage 1: build - bien dich giao dien (Vite) va gom server.ts thanh server.js
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS build
 
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY tsconfig.json vite.config.ts index.html server.ts ./
+COPY index.html metadata.json tsconfig.json vite.config.ts server.ts ./
 COPY src ./src
 COPY server ./server
 RUN npm run build
 
-FROM node:22-alpine
+# ---------------------------------------------------------------------------
+# Stage 2: deps - chi cai thu vien production
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS deps
 
 WORKDIR /app
-ENV NODE_ENV=production \
-    PORT=3000
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev
 
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/server.js ./server.js
+# ---------------------------------------------------------------------------
+# Stage 3: runtime - image chay that, user "node" (khong phai root)
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS runtime
 
-RUN chown -R root:root /app && chmod -R a+rX /app
+ENV NODE_ENV=production \
+    PORT=3000 \
+    SENTINEL_DATA_DIR=/tmp/sentinel-data
+
+WORKDIR /app
+
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/server.js ./server.js
+COPY package.json ./
 
 USER node
 
 EXPOSE 3000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
-    CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+    CMD ["node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
 
 CMD ["node", "server.js"]

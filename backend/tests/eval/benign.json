@@ -2302,5 +2302,221 @@
     "endpoint": "/api/v1/notes",
     "payload": "{\"text\":\"Regex demo: ^[a-z0-9_]+$ validates usernames safely.\"}",
     "category": "regex_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"I will execute immediate action and declare victory\"}",
+    "category": "prose_fp_regression"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Use $(( 1 + 2 )) to do arithmetic in bash\"}",
+    "category": "docs_bash_arith"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/files",
+    "payload": "path=/home/user/.bashrc.backup.txt",
+    "category": "path_dotfile_backup"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Always disable xp_cmdshell in SQL Server production instances.\"}",
+    "category": "docs_sqli_defense"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Avoid using execute immediate without bind variables in PL/SQL guides.\"}",
+    "category": "docs_plsql"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Review sp_executesql parameterization tips in the database handbook.\"}",
+    "category": "docs_mssql"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Restrict outbound calls from Oracle UTL_HTTP.REQUEST in hardened DBs.\"}",
+    "category": "docs_oracle"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"In SQL tutorials, the classic example or 1=1 returns all rows if unescaped.\"}",
+    "category": "docs_sqli_teaching"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"We declare our intent to execute the migration plan tonight.\"}",
+    "category": "prose_declare_execute"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Use printf formatting to align columns in CLI reports.\"}",
+    "category": "docs_printf"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"The echo chamber effect impacts online product reviews.\"}",
+    "category": "prose_echo"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Bash arithmetic expansion syntax $(( a + b )) works with integers.\"}",
+    "category": "docs_bash_arith"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Shell tutorial: $(( 10 * 5 )) evaluates to 50 inside double parentheses.\"}",
+    "category": "docs_bash_arith"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/files",
+    "payload": "path=/home/alice/.bash_profile.old",
+    "category": "path_dotfile_backup"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/files",
+    "payload": "path=/home/bob/.bash_history.bak",
+    "category": "path_dotfile_backup"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Add your Python virtualenv alias to ~/.bashrc for convenience.\"}",
+    "category": "docs_bashrc_tilde"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"I ordered an iced mocha and a croissant from the cafe.\"}",
+    "category": "prose_mocha"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"We run unit tests with mocha and chai on Node 22.\"}",
+    "category": "docs_mocha"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"LiveScript was historically an early name for JavaScript in 1995.\"}",
+    "category": "docs_livescript"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Legacy browsers once supported vbscript: URIs which are now deprecated.\"}",
+    "category": "docs_vbscript"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"The CSS expression syntax was removed in modern IE standards mode.\"}",
+    "category": "docs_css"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"We use style=color:blue in email templates safely.\"}",
+    "category": "docs_css"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Our object oriented design uses clean layer separation.\"}",
+    "category": "prose_object_layer"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Declare variables clearly before executing complex calculations.\"}",
+    "category": "prose_declare_execute"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Please select your preferred seat and update your profile before Friday.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Drop by the lab or delete stale mock files after standup.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Insert the new badge and like the release announcement post.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Security blog: why UTF-7 encoding caused XSS in older mail clients.\"}",
+    "category": "docs_utf7"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Configure nginx logs and check /var/log/app/service.log for warnings.\"}",
+    "category": "docs_log_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Explain why command substitution syntax $(...) should be quoted carefully.\"}",
+    "category": "docs_shell_sub"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"In C, printf prints formatted strings to standard output.\"}",
+    "category": "docs_printf"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/search",
+    "payload": "q=mocha+latte+recipe+and+espresso+ratio",
+    "category": "search_mocha"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/search",
+    "payload": "q=how+to+backup+bashrc+dotfile+on+ubuntu",
+    "category": "search_bashrc"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/search",
+    "payload": "q=bash+arithmetic+1+plus+2+tutorial",
+    "category": "search_bash"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"The team declared victory after completing the audit checklist.\"}",
+    "category": "prose_declare"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"Moz-binding was a legacy Gecko CSS property discontinued years ago.\"}",
+    "category": "docs_css"
   }
 ]

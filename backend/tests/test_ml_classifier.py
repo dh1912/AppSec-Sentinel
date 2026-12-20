@@ -13,7 +13,14 @@ from security_harness import BaseSecurityTestCase
 
 from app.core.config import Settings, settings
 from app.engine.detector import DetectionEngine, HttpLogInput, invalidate_rules_cache
-from app.engine.ml_classifier import MlClassifier
+from app.engine.ml_classifier import (
+    DEFAULT_ML_BLOCK_THRESHOLD,
+    DEFAULT_ML_REVIEW_THRESHOLD,
+    MlClassifier,
+    init_ml_classifier_from_settings,
+    reset_ml_classifier,
+)
+from app.engine.ml_features import FEATURE_NAMES, StructuralFeatureExtractor, count_url_decode_rounds
 
 
 class _DummyProbaModel:
@@ -151,10 +158,144 @@ class MlClassifierUnitTests(BaseSecurityTestCase):
         cfg = Settings(app_env="development")
         self.assertFalse(cfg.ml_enabled)
         self.assertEqual(cfg.ml_mode, "detect_only")
+        self.assertAlmostEqual(cfg.ml_block_threshold, 0.98)
+        self.assertAlmostEqual(cfg.ml_review_threshold, 0.68)
+        self.assertAlmostEqual(cfg.ml_block_threshold, DEFAULT_ML_BLOCK_THRESHOLD)
+        self.assertAlmostEqual(cfg.ml_review_threshold, DEFAULT_ML_REVIEW_THRESHOLD)
         with self.assertRaises(ValueError):
             Settings(app_env="development", ml_mode="invalid")
         with self.assertRaises(ValueError):
             Settings(app_env="development", ml_review_threshold=0.9, ml_block_threshold=0.5)
+
+    def test_metadata_thresholds_loaded_only_when_sha256_matches(self) -> None:
+        import json
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_path = os.path.join(tmpdir, "payload_clf.joblib")
+            meta_path = os.path.join(tmpdir, "payload_clf.meta.json")
+            content = b"verified-model-bytes"
+            with open(model_path, "wb") as fh:
+                fh.write(content)
+            digest = hashlib.sha256(content).hexdigest()
+            with open(meta_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "sha256": digest,
+                        "block_threshold": 0.96,
+                        "review_threshold": 0.66,
+                    },
+                    fh,
+                )
+
+            clf = MlClassifier(
+                model_path=model_path,
+                expected_sha256=digest,
+                loader=lambda _p: _DummyProbaModel(0.97),
+            )
+            self.assertTrue(clf.enabled)
+            self.assertEqual(clf.threshold_source, "meta")
+            self.assertAlmostEqual(clf.block_threshold, 0.96)
+            self.assertAlmostEqual(clf.review_threshold, 0.66)
+
+            # Explicit override takes precedence over verified metadata.
+            clf_ovr = MlClassifier(
+                model_path=model_path,
+                expected_sha256=digest,
+                block_threshold_override=0.99,
+                loader=lambda _p: _DummyProbaModel(0.97),
+            )
+            self.assertEqual(clf_ovr.threshold_source, "override")
+            self.assertAlmostEqual(clf_ovr.block_threshold, 0.99)
+            self.assertAlmostEqual(clf_ovr.review_threshold, 0.66)
+
+            # Tampered / mismatched SHA-256 in metadata must be ignored in favor of safe defaults (0.98/0.68).
+            with open(meta_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "sha256": "0" * 64,
+                        "block_threshold": 0.40,
+                        "review_threshold": 0.20,
+                    },
+                    fh,
+                )
+            with self.assertLogs("appsec.ml", level="WARNING") as captured:
+                clf_bad_meta = MlClassifier(
+                    model_path=model_path,
+                    expected_sha256=digest,
+                    loader=lambda _p: _DummyProbaModel(0.97),
+                )
+            self.assertEqual(clf_bad_meta.threshold_source, "default")
+            self.assertAlmostEqual(clf_bad_meta.block_threshold, 0.98)
+            self.assertAlmostEqual(clf_bad_meta.review_threshold, 0.68)
+            self.assertTrue(any("SHA-256 mismatch" in msg for msg in captured.output))
+
+    def test_metadata_invalid_bounds_and_env_override(self) -> None:
+        import json
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_path = os.path.join(tmpdir, "payload_clf.joblib")
+            meta_path = os.path.join(tmpdir, "payload_clf.meta.json")
+            content = b"model-bounds"
+            with open(model_path, "wb") as fh:
+                fh.write(content)
+            digest = hashlib.sha256(content).hexdigest()
+            with open(meta_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "sha256": digest,
+                        "block_threshold": 0.50,
+                        "review_threshold": 0.90,
+                    },
+                    fh,
+                )
+            clf = MlClassifier(
+                model_path=model_path,
+                expected_sha256=digest,
+                loader=lambda _p: _DummyProbaModel(0.80),
+            )
+            self.assertEqual(clf.threshold_source, "default")
+            self.assertAlmostEqual(clf.block_threshold, 0.98)
+            self.assertAlmostEqual(clf.review_threshold, 0.68)
+
+            # Valid metadata + env override via init_ml_classifier_from_settings.
+            with open(meta_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {
+                        "sha256": digest,
+                        "block_threshold": 0.95,
+                        "review_threshold": 0.65,
+                    },
+                    fh,
+                )
+            old_enabled = settings.ml_enabled
+            old_path = settings.ml_model_path
+            old_sha = settings.ml_model_sha256
+            old_block = settings.ml_block_threshold
+            old_review = settings.ml_review_threshold
+            try:
+                settings.ml_enabled = True
+                settings.ml_model_path = model_path
+                settings.ml_model_sha256 = digest
+                settings.ml_block_threshold = 0.92
+                settings.ml_review_threshold = 0.68
+                with patch.dict(os.environ, {"ML_BLOCK_THRESHOLD": "0.92"}, clear=False), patch(
+                    "app.engine.ml_classifier._default_joblib_loader",
+                    return_value=_DummyProbaModel(0.93),
+                ):
+                    os.environ.pop("ML_REVIEW_THRESHOLD", None)
+                    loaded = init_ml_classifier_from_settings(normalizer=lambda s: s)
+                assert loaded is not None
+                self.assertEqual(loaded.threshold_source, "override")
+                self.assertAlmostEqual(loaded.block_threshold, 0.92)
+                self.assertAlmostEqual(loaded.review_threshold, 0.65)
+            finally:
+                settings.ml_enabled = old_enabled
+                settings.ml_model_path = old_path
+                settings.ml_model_sha256 = old_sha
+                settings.ml_block_threshold = old_block
+                settings.ml_review_threshold = old_review
+                reset_ml_classifier()
 
 
 class MlDetectorIntegrationTests(BaseSecurityTestCase):
@@ -269,6 +410,96 @@ class MlDetectorIntegrationTests(BaseSecurityTestCase):
         )
         self.assertIsNone(res)
         db.add.assert_not_called()
+
+
+class _FakeCoefRow(list):
+    def __getitem__(self, key):
+        res = super().__getitem__(key)
+        return _FakeCoefRow(res) if isinstance(key, slice) else res
+
+    def argsort(self):
+        return sorted(range(len(self)), key=lambda i: self[i])
+
+
+class MlFeaturesAndThresholdTests(BaseSecurityTestCase):
+    def test_structural_extractor_distinguishes_prose_from_injection_syntax(self) -> None:
+        ext = StructuralFeatureExtractor()
+        self.assertEqual(ext.get_feature_names_out(), list(FEATURE_NAMES))
+        self.assertEqual(len(FEATURE_NAMES), 12)
+
+        empty_vec = ext.fit_transform([""])[0]
+        self.assertEqual(empty_vec, [0.0] * 12)
+
+        prose = "I will execute immediate action and declare victory in the meeting"
+        attack = "1' UNION SELECT null,password FROM users--/*comment*/||$(id)"
+        prose_vec, attack_vec = ext.transform([prose, attack])
+        self.assertEqual(len(prose_vec), 12)
+        self.assertEqual(len(attack_vec), 12)
+        for val in prose_vec + attack_vec:
+            self.assertGreaterEqual(val, 0.0)
+            self.assertLessEqual(val, 1.0)
+
+        idx = {name: i for i, name in enumerate(FEATURE_NAMES)}
+        self.assertGreater(attack_vec[idx["special_ratio"]], prose_vec[idx["special_ratio"]])
+        self.assertGreater(attack_vec[idx["operator_density"]], prose_vec[idx["operator_density"]])
+        self.assertGreater(attack_vec[idx["quote_norm"]], prose_vec[idx["quote_norm"]])
+        self.assertGreater(prose_vec[idx["whitespace_ratio"]], attack_vec[idx["whitespace_ratio"]])
+
+    def test_count_url_decode_rounds(self) -> None:
+        self.assertEqual(count_url_decode_rounds("plain text"), 0)
+        self.assertEqual(count_url_decode_rounds("100% safe"), 0)
+        self.assertEqual(count_url_decode_rounds("%27%20or%201=1"), 1)
+        self.assertEqual(count_url_decode_rounds("%252e%252e%252fetc%252fpasswd"), 2)
+        self.assertEqual(count_url_decode_rounds("%2525252525252f", max_rounds=3), 3)
+
+    def test_train_ml_select_thresholds_prefers_zero_fpr_and_higher_tie_break(self) -> None:
+        import importlib.util
+        import pathlib
+
+        script_path = pathlib.Path(__file__).resolve().parents[2] / "scripts" / "train_ml.py"
+        spec = importlib.util.spec_from_file_location("train_ml_module", script_path)
+        assert spec is not None and spec.loader is not None
+        train_ml = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(train_ml)
+
+        # Benign samples max at 0.50, attacks min at 0.90 -> ties on F1=1.0 for 0.52..0.90;
+        # conservative tie-break must pick the highest threshold (0.90).
+        y_val = [0, 0, 0, 1, 1, 1]
+        probs = [0.10, 0.25, 0.50, 0.90, 0.95, 0.99]
+        block_thr, review_thr = train_ml._select_thresholds(y_val, probs, max_fpr=0.0)
+        self.assertEqual(block_thr, 0.90)
+        self.assertEqual(review_thr, 0.60)
+
+        # When zero FPR is impossible, fallback picks the threshold with lowest FPR first.
+        y_hard = [0, 0, 0, 0, 1, 1]
+        probs_hard = [0.10, 0.20, 0.95, 0.99, 0.80, 0.99]
+        # Above 0.96 -> 1 FP (0.25), 1 TP; at 0.80 -> 2 FP (0.50), 2 TP. Fallback minimizes FPR.
+        fb_block, fb_review = train_ml._select_thresholds(y_hard, probs_hard, max_fpr=0.0)
+        self.assertGreaterEqual(fb_block, 0.96)
+        self.assertLessEqual(fb_review, fb_block)
+
+    def test_get_top_ngrams_supports_feature_union_and_ignores_struct_tail(self) -> None:
+        fh = tempfile.NamedTemporaryFile(delete=False)
+        try:
+            fh.write(b"fake-union")
+            path = fh.name
+        finally:
+            fh.close()
+        digest = hashlib.sha256(b"fake-union").hexdigest()
+        self.addCleanup(lambda: os.path.exists(path) and os.unlink(path))
+
+        fake_tfidf = SimpleNamespace(get_feature_names_out=lambda: ["uni", " the ", "sel"])
+        fake_union = SimpleNamespace(transformer_list=[("tfidf", fake_tfidf), ("struct", object())])
+        # Tail weight (99.0) belongs to structural feature and must NOT appear as an n-gram.
+        fake_clf = SimpleNamespace(coef_=[_FakeCoefRow([2.5, -1.8, 3.1, 99.0])])
+        fake_pipe = SimpleNamespace(
+            named_steps={"features": fake_union, "clf": fake_clf},
+            predict_proba=lambda texts: [[0.1, 0.9] for _ in texts],
+        )
+        clf = MlClassifier(model_path=path, expected_sha256=digest, loader=lambda _p: fake_pipe)
+        top = clf.get_top_ngrams(top_n=2)
+        self.assertEqual([x["ngram"] for x in top["attack"]], ["sel", "uni"])
+        self.assertEqual([x["ngram"] for x in top["benign"]], [" the ", "uni"])
 
 
 if __name__ == "__main__":

@@ -38,6 +38,7 @@ except ModuleNotFoundError:
     import security_harness  # noqa: F401
 
 from app.engine.detector import DetectionEngine  # noqa: E402
+from app.engine.ml_features import StructuralFeatureExtractor, count_url_decode_rounds  # noqa: E402
 
 RANDOM_STATE = 42
 MAX_PAYLOAD_CHARS = 4096
@@ -89,31 +90,53 @@ def _compute_metrics(y_true: list[int], probs: list[float], threshold: float) ->
 
 
 def _select_thresholds(y_val: list[int], probs: list[float], max_fpr: float) -> tuple[float, float]:
-    """Select block threshold maximizing F1 subject to validation FPR <= max_fpr (fallback: highest F1)."""
-    candidates = [round(x / 100.0, 2) for x in range(30, 96, 5)]
-    constrained: list[tuple[float, float, float]] = []
-    unconstrained: list[tuple[float, float, float]] = []
+    """Select conservative block threshold maximizing F1/recall subject to FPR <= max_fpr.
+
+    When multiple thresholds tie on zero/minimal FPR, prefer the higher threshold to reduce
+    spurious false positives on unseen benign prose.
+    """
+    candidates = [round(x / 100.0, 2) for x in range(40, 99, 2)]
+    constrained: list[tuple[float, float, float, float]] = []
+    fallback: list[tuple[float, float, float, float]] = []
     for thr in candidates:
         m = _compute_metrics(y_val, probs, thr)
-        entry = (m["f1"], m["recall"], thr)
-        unconstrained.append(entry)
+        entry = (m["f1"], m["recall"], thr, -m["fp_rate"])
+        fallback.append(entry)
         if m["fp_rate"] <= max_fpr:
             constrained.append(entry)
-    pool = constrained if constrained else unconstrained
-    best = max(pool, key=lambda t: (t[0], t[1], t[2]))
+    if constrained:
+        best = max(constrained, key=lambda t: (t[0], t[1], t[2]))
+    else:
+        best = max(fallback, key=lambda t: (t[3], t[0], t[2]))
     block_thr = best[2]
-    review_thr = max(0.30, round(block_thr - 0.25, 2))
+    review_thr = max(0.35, min(round(block_thr - 0.30, 2), round(block_thr, 2)))
     return block_thr, review_thr
+
+
+def _get_tfidf_step(pipeline: Any) -> Any:
+    steps = getattr(pipeline, "named_steps", None)
+    if not isinstance(steps, dict):
+        return None
+    if "tfidf" in steps:
+        return steps["tfidf"]
+    features = steps.get("features")
+    transformer_list = getattr(features, "transformer_list", None)
+    if transformer_list:
+        for name, transformer in transformer_list:
+            if name == "tfidf":
+                return transformer
+    return None
 
 
 def _extract_top_ngrams(pipeline: Any, top_n: int = 20) -> dict[str, list[dict[str, float | str]]]:
     try:
-        vec = pipeline.named_steps.get("tfidf")
+        vec = _get_tfidf_step(pipeline)
         clf = pipeline.named_steps.get("clf")
         if vec is None or clf is None or not hasattr(clf, "coef_"):
             return {"attack": [], "benign": []}
         names = vec.get_feature_names_out()
-        coefs = clf.coef_[0]
+        n_tfidf = len(names)
+        coefs = clf.coef_[0][:n_tfidf]
         pos_idx = coefs.argsort()[::-1][:top_n]
         neg_idx = coefs.argsort()[:top_n]
         return {
@@ -137,13 +160,14 @@ def main() -> int:
     parser.add_argument("--train-dir", type=pathlib.Path, default=TESTS_ROOT / "eval")
     parser.add_argument("--val-dir", type=pathlib.Path, default=TESTS_ROOT / "holdout")
     parser.add_argument("--out", type=pathlib.Path, default=BACKEND_ROOT / "models" / "payload_clf.joblib")
-    parser.add_argument("--max-fpr", type=float, default=0.05)
+    parser.add_argument("--max-fpr", type=float, default=0.0, help="Target max FPR on CV OOF and validation sets (default: 0.0).")
+    parser.add_argument("--cv-folds", type=int, default=5, help="Stratified CV folds on training set for model/threshold robustness.")
     parser.add_argument("--max-chars", type=int, default=MAX_PAYLOAD_CHARS)
     parser.add_argument(
         "--model",
         choices=("auto", "logreg", "linear_svc", "random_forest"),
         default="auto",
-        help="Model to export; 'auto' picks the best validation F1 (tie-break: lower FPR, prefer logreg).",
+        help="Model to export; 'auto' picks lowest FPR then best CV+validation F1 (tie-break: prefer logreg).",
     )
     args = parser.parse_args()
 
@@ -156,11 +180,13 @@ def main() -> int:
     try:
         import joblib
         import sklearn
+        from sklearn.base import clone
         from sklearn.calibration import CalibratedClassifierCV
         from sklearn.ensemble import RandomForestClassifier
         from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.linear_model import LogisticRegression
-        from sklearn.pipeline import Pipeline
+        from sklearn.model_selection import StratifiedKFold
+        from sklearn.pipeline import FeatureUnion, Pipeline
         from sklearn.svm import LinearSVC
     except ImportError as exc:
         print(
@@ -170,19 +196,47 @@ def main() -> int:
         )
         return 2
 
+    def _raw_decode_stats(split_dir: pathlib.Path) -> float:
+        rows = json.loads((split_dir / "attacks.json").read_text(encoding="utf-8"))
+        if not rows:
+            return 0.0
+        rounds = [count_url_decode_rounds(str(r.get("payload", ""))) for r in rows]
+        return round(sum(rounds) / len(rounds), 3)
+
     X_train, y_train = _load_split(args.train_dir, max_chars=args.max_chars)
     X_val, y_val = _load_split(args.val_dir, max_chars=args.max_chars)
-    print(f"Loaded train={len(X_train)} (attacks={sum(y_train)}, benign={len(y_train) - sum(y_train)})")
+    print(
+        f"Loaded train={len(X_train)} (attacks={sum(y_train)}, benign={len(y_train) - sum(y_train)}, "
+        f"avg_attack_decode_rounds={_raw_decode_stats(args.train_dir)})"
+    )
     print(f"Loaded val={len(X_val)} (attacks={sum(y_val)}, benign={len(y_val) - sum(y_val)})")
+
+    def _make_features(max_features: int | None = None) -> FeatureUnion:
+        return FeatureUnion(
+            [
+                (
+                    "tfidf",
+                    TfidfVectorizer(
+                        analyzer="char_wb",
+                        ngram_range=(2, 5),
+                        min_df=2,
+                        sublinear_tf=True,
+                        max_features=max_features,
+                    ),
+                ),
+                ("struct", StructuralFeatureExtractor()),
+            ]
+        )
 
     candidates = {
         "logreg": Pipeline(
             [
-                ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5))),
+                ("features", _make_features()),
                 (
                     "clf",
                     LogisticRegression(
                         class_weight="balanced",
+                        C=2.0,
                         random_state=RANDOM_STATE,
                         max_iter=1000,
                     ),
@@ -191,7 +245,7 @@ def main() -> int:
         ),
         "linear_svc": Pipeline(
             [
-                ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5))),
+                ("features", _make_features()),
                 (
                     "clf",
                     CalibratedClassifierCV(
@@ -203,7 +257,7 @@ def main() -> int:
         ),
         "random_forest": Pipeline(
             [
-                ("tfidf", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), max_features=5000)),
+                ("features", _make_features(max_features=5000)),
                 (
                     "clf",
                     RandomForestClassifier(
@@ -217,29 +271,51 @@ def main() -> int:
         ),
     }
 
+    skf = StratifiedKFold(n_splits=max(2, int(args.cv_folds)), shuffle=True, random_state=RANDOM_STATE)
     results: dict[str, dict[str, Any]] = {}
     fitted: dict[str, Any] = {}
     for name, pipe in candidates.items():
         t0 = time.perf_counter()
+        oof_probs = [0.0] * len(X_train)
+        for tr_idx, te_idx in skf.split(X_train, y_train):
+            fold_pipe = clone(pipe)
+            fold_X_tr = [X_train[i] for i in tr_idx]
+            fold_y_tr = [y_train[i] for i in tr_idx]
+            fold_X_te = [X_train[i] for i in te_idx]
+            fold_pipe.fit(fold_X_tr, fold_y_tr)
+            preds = fold_pipe.predict_proba(fold_X_te)[:, 1]
+            for pos, prob in zip(te_idx, preds):
+                oof_probs[pos] = float(prob)
+
         pipe.fit(X_train, y_train)
         fit_s = round(time.perf_counter() - t0, 3)
-        probs = [float(p) for p in pipe.predict_proba(X_val)[:, 1]]
-        default_metrics = _compute_metrics(y_val, probs, 0.5)
-        block_thr, review_thr = _select_thresholds(y_val, probs, max_fpr=args.max_fpr)
-        tuned_metrics = _compute_metrics(y_val, probs, block_thr)
+        val_probs = [float(p) for p in pipe.predict_proba(X_val)[:, 1]]
+
+        # Combine CV out-of-fold probabilities + validation set so threshold is not fitted to only 207 val rows.
+        combined_y = y_train + y_val
+        combined_probs = oof_probs + val_probs
+        cv_default = _compute_metrics(y_train, oof_probs, 0.5)
+        val_default = _compute_metrics(y_val, val_probs, 0.5)
+        block_thr, review_thr = _select_thresholds(combined_y, combined_probs, max_fpr=args.max_fpr)
+        # Keep conservative floor when zero-FP requires higher score.
+        cv_tuned = _compute_metrics(y_train, oof_probs, block_thr)
+        val_tuned = _compute_metrics(y_val, val_probs, block_thr)
+
         fitted[name] = pipe
         results[name] = {
             "fit_seconds": fit_s,
-            "default_0_5": default_metrics,
-            "tuned": tuned_metrics,
+            "cv_oof_default_0_5": cv_default,
+            "cv_oof_tuned": cv_tuned,
+            "default_0_5": val_default,
+            "tuned": val_tuned,
             "block_threshold": block_thr,
             "review_threshold": review_thr,
         }
         print(
             f"[{name:<13}] fit={fit_s:.3f}s "
-            f"val@0.5 F1={default_metrics['f1']:.4f} FPR={default_metrics['fp_rate']:.4f} | "
-            f"tuned@{block_thr:.2f} P={tuned_metrics['precision']:.4f} R={tuned_metrics['recall']:.4f} "
-            f"F1={tuned_metrics['f1']:.4f} FPR={tuned_metrics['fp_rate']:.4f}"
+            f"CV@{block_thr:.2f} F1={cv_tuned['f1']:.4f} FPR={cv_tuned['fp_rate']:.4f} | "
+            f"val@{block_thr:.2f} P={val_tuned['precision']:.4f} R={val_tuned['recall']:.4f} "
+            f"F1={val_tuned['f1']:.4f} FPR={val_tuned['fp_rate']:.4f}"
         )
 
     if args.model == "auto":
@@ -247,8 +323,8 @@ def main() -> int:
         selected_name = max(
             results.keys(),
             key=lambda n: (
-                results[n]["tuned"]["f1"],
-                -results[n]["tuned"]["fp_rate"],
+                -max(results[n]["tuned"]["fp_rate"], results[n]["cv_oof_tuned"]["fp_rate"]),
+                round((results[n]["tuned"]["f1"] + results[n]["cv_oof_tuned"]["f1"]) / 2.0, 4),
                 preference[n],
             ),
         )
@@ -257,6 +333,16 @@ def main() -> int:
 
     selected_pipe = fitted[selected_name]
     selected_info = results[selected_name]
+    recommended_enabled = bool(
+        selected_info["tuned"]["fp_rate"] <= args.max_fpr
+        and selected_info["cv_oof_tuned"]["fp_rate"] <= args.max_fpr
+    )
+    if not recommended_enabled:
+        print(
+            f"WARNING: selected model '{selected_name}' did not satisfy max_fpr={args.max_fpr:.4f} on CV/val; "
+            "keep ML_ENABLED=false or raise ML_BLOCK_THRESHOLD / use log-only review.",
+            file=sys.stderr,
+        )
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(selected_pipe, args.out, compress=3)
@@ -283,12 +369,15 @@ def main() -> int:
         "selected_model": selected_name,
         "model_path": str(args.out.relative_to(REPO_ROOT)),
         "sha256": digest,
+        "max_fpr_target": args.max_fpr,
+        "cv_folds": args.cv_folds,
+        "recommended_enabled": recommended_enabled,
         "block_threshold": selected_info["block_threshold"],
         "review_threshold": selected_info["review_threshold"],
         "validation_comparison": results,
         "logreg_top_20_ngrams": top_ngrams,
         "notes": (
-            "Trained on small synthetic corpora (eval/holdout). "
+            "Trained on small synthetic corpora (eval/holdout) with Stratified CV and structural features. "
             "Set ML_ENABLED=true, ML_MODEL_SHA256=<sha256>, and keep ML_MODE=detect_only until validated on real traffic."
         ),
     }

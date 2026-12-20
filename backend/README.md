@@ -60,7 +60,7 @@ Tham khảo mẫu tại [`backend/.env.example`](./.env.example):
 | `ML_ENABLED` | Không | `false` | Bật lớp phát hiện ML bổ sung cạnh bộ luật |
 | `ML_MODEL_PATH` | Không | `models/payload_clf.joblib` | Đường dẫn artefact mô hình ML (`joblib`) |
 | `ML_MODEL_SHA256` | Khi bật ML | *(trống)* | Checksum SHA-256 64 ký tự hex bắt buộc khớp trước khi nạp mô hình |
-| `ML_BLOCK_THRESHOLD` / `ML_REVIEW_THRESHOLD` | Không | `0.85` / `0.55` | Ngưỡng sinh cảnh báo `"ml"` và ngưỡng chỉ ghi log rà soát |
+| `ML_BLOCK_THRESHOLD` / `ML_REVIEW_THRESHOLD` | Không | `0.98` / `0.68` | Khớp ngưỡng mặc định `payload_clf.meta.json`; nếu bỏ trống env, `MlClassifier` tự đọc ngưỡng từ `.meta.json` khi `sha256` khớp mô hình |
 | `ML_MODE` | Không | `detect_only` | Mặc định chỉ cảnh báo, không tự chặn IP (`detect_only` / `enforce`) |
 
 ## Chuẩn bị TLS & Khởi chạy Docker Compose

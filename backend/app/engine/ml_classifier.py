@@ -12,7 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
+import math
+import os
 import pathlib
 import re
 from typing import Any, Callable
@@ -23,6 +26,17 @@ logger = logging.getLogger("appsec.ml")
 
 _SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 _BACKEND_ROOT = pathlib.Path(__file__).resolve().parents[2]
+DEFAULT_ML_BLOCK_THRESHOLD = 0.98
+DEFAULT_ML_REVIEW_THRESHOLD = 0.68
+
+
+def _parse_valid_threshold(value: Any) -> float | None:
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return None
+    parsed = float(value)
+    if not math.isfinite(parsed) or not (0.0 <= parsed <= 1.0):
+        return None
+    return parsed
 
 
 def compute_file_sha256(path: pathlib.Path) -> str:
@@ -60,25 +74,133 @@ class MlClassifier:
         max_payload_chars: int = 4096,
         normalizer: Callable[[str], str] | None = None,
         loader: Callable[[pathlib.Path], Any] | None = None,
+        default_block_threshold: float = DEFAULT_ML_BLOCK_THRESHOLD,
+        default_review_threshold: float = DEFAULT_ML_REVIEW_THRESHOLD,
+        block_threshold_override: float | None = None,
+        review_threshold_override: float | None = None,
+        metadata_path: pathlib.Path | str | None = None,
         auto_load: bool = True,
     ) -> None:
         self.model_path = _resolve_model_path(model_path) if model_path else pathlib.Path("")
+        self.metadata_path = (
+            pathlib.Path(metadata_path)
+            if metadata_path is not None
+            else (self.model_path.with_suffix(".meta.json") if str(self.model_path) else pathlib.Path(""))
+        )
         self.expected_sha256 = (expected_sha256 or "").strip().lower()
         self.max_payload_chars = max(64, int(max_payload_chars))
         self._normalizer = normalizer
         self._loader = loader or _default_joblib_loader
+        self._default_block_threshold = float(default_block_threshold)
+        self._default_review_threshold = float(default_review_threshold)
+        self._block_threshold_override: float | None = _parse_valid_threshold(block_threshold_override)
+        self._review_threshold_override: float | None = _parse_valid_threshold(review_threshold_override)
         self._model: Any = None
         self.enabled: bool = False
         self.disabled_reason: str = "not_loaded"
         self.actual_sha256: str = ""
+        self.meta_block_threshold: float | None = None
+        self.meta_review_threshold: float | None = None
+        self.block_threshold: float = self._default_block_threshold
+        self.review_threshold: float = self._default_review_threshold
+        self.threshold_source: str = "default"
+        self._apply_resolved_thresholds()
         if auto_load:
             self.load()
+
+    def _apply_resolved_thresholds(self) -> None:
+        """Resolve effective thresholds: explicit override > verified metadata > fallback default."""
+        used_meta = False
+        used_override = False
+
+        if self._block_threshold_override is not None:
+            block_thr = self._block_threshold_override
+            used_override = True
+        elif self.meta_block_threshold is not None:
+            block_thr = self.meta_block_threshold
+            used_meta = True
+        else:
+            block_thr = self._default_block_threshold
+
+        if self._review_threshold_override is not None:
+            review_thr = self._review_threshold_override
+            used_override = True
+        elif self.meta_review_threshold is not None:
+            review_thr = self.meta_review_threshold
+            used_meta = True
+        else:
+            review_thr = self._default_review_threshold
+
+        if review_thr > block_thr:
+            logger.warning(
+                "ML review threshold (%.2f) exceeded block threshold (%.2f); clamping review threshold to %.2f.",
+                review_thr,
+                block_thr,
+                block_thr,
+            )
+            review_thr = block_thr
+
+        self.block_threshold = block_thr
+        self.review_threshold = review_thr
+        if used_override:
+            self.threshold_source = "override"
+        elif used_meta:
+            self.threshold_source = "meta"
+        else:
+            self.threshold_source = "default"
+
+    def _load_verified_metadata_thresholds(self, actual_sha256: str) -> None:
+        """Read thresholds from sibling .meta.json only when its sha256 matches the verified model."""
+        self.meta_block_threshold = None
+        self.meta_review_threshold = None
+        if not str(self.metadata_path) or not self.metadata_path.is_file():
+            return
+        try:
+            raw_meta = json.loads(self.metadata_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            logger.warning(
+                "ML metadata ignored (%s): failed to read/parse %s.",
+                exc,
+                self.metadata_path,
+            )
+            return
+        if not isinstance(raw_meta, dict):
+            logger.warning("ML metadata ignored: %s is not a JSON object.", self.metadata_path)
+            return
+        meta_sha = str(raw_meta.get("sha256") or "").strip().lower()
+        if not _SHA256_HEX_RE.match(meta_sha) or not hmac.compare_digest(meta_sha, actual_sha256):
+            logger.warning(
+                "ML metadata SHA-256 mismatch for %s; ignoring meta thresholds and using fallback defaults.",
+                self.metadata_path,
+            )
+            return
+        meta_block = _parse_valid_threshold(raw_meta.get("block_threshold"))
+        meta_review = _parse_valid_threshold(raw_meta.get("review_threshold"))
+        if meta_block is None or meta_review is None:
+            logger.warning(
+                "ML metadata ignored: invalid threshold values in %s.",
+                self.metadata_path,
+            )
+            return
+        if meta_review > meta_block:
+            logger.warning(
+                "ML metadata ignored: review_threshold (%.2f) > block_threshold (%.2f) in %s.",
+                meta_review,
+                meta_block,
+                self.metadata_path,
+            )
+            return
+        self.meta_block_threshold = meta_block
+        self.meta_review_threshold = meta_review
 
     def load(self) -> bool:
         """Verify model SHA-256 and load artifact fail-safely."""
         self._model = None
         self.enabled = False
         self.actual_sha256 = ""
+        self.meta_block_threshold = None
+        self.meta_review_threshold = None
+        self._apply_resolved_thresholds()
 
         if not self.expected_sha256:
             self.disabled_reason = "missing_expected_sha256"
@@ -130,7 +252,16 @@ class MlClassifier:
         self._model = loaded
         self.enabled = True
         self.disabled_reason = ""
-        logger.info("ML classifier loaded from %s (sha256=%s...).", self.model_path, actual[:12])
+        self._load_verified_metadata_thresholds(actual)
+        self._apply_resolved_thresholds()
+        logger.info(
+            "ML classifier loaded from %s (sha256=%s..., block_threshold=%.2f, review_threshold=%.2f, source=%s).",
+            self.model_path,
+            actual[:12],
+            self.block_threshold,
+            self.review_threshold,
+            self.threshold_source,
+        )
         return True
 
     def _prepare_text(self, payload: str) -> str:
@@ -174,11 +305,16 @@ class MlClassifier:
             if not isinstance(steps, dict):
                 return {"attack": [], "benign": []}
             vec = steps.get("tfidf")
+            if vec is None and "features" in steps:
+                for t_name, transformer in getattr(steps["features"], "transformer_list", ()):
+                    if t_name == "tfidf":
+                        vec = transformer
+                        break
             clf = steps.get("clf")
             if vec is None or clf is None or not hasattr(clf, "coef_"):
                 return {"attack": [], "benign": []}
             names = vec.get_feature_names_out()
-            coefs = clf.coef_[0]
+            coefs = clf.coef_[0][: len(names)]
             pos_idx = coefs.argsort()[::-1][:top_n]
             neg_idx = coefs.argsort()[:top_n]
             return {
@@ -202,11 +338,17 @@ def init_ml_classifier_from_settings(normalizer: Callable[[str], str] | None = N
         from app.engine.detector import DetectionEngine
 
         normalizer = DetectionEngine.normalize_payload
+    block_override = settings.ml_block_threshold if (os.environ.get("ML_BLOCK_THRESHOLD") or "").strip() else None
+    review_override = settings.ml_review_threshold if (os.environ.get("ML_REVIEW_THRESHOLD") or "").strip() else None
     _singleton_classifier = MlClassifier(
         model_path=settings.ml_model_path,
         expected_sha256=settings.ml_model_sha256,
         max_payload_chars=settings.ml_max_payload_chars,
         normalizer=normalizer,
+        default_block_threshold=settings.ml_block_threshold,
+        default_review_threshold=settings.ml_review_threshold,
+        block_threshold_override=block_override,
+        review_threshold_override=review_override,
     )
     return _singleton_classifier
 

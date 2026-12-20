@@ -272,8 +272,8 @@ class DockerNginxHardeningRegressionTests(BaseSecurityTestCase):
         self.assertIn("ML_ENABLED: ${ML_ENABLED:-false}", compose_yml)
         self.assertIn("ML_MODEL_PATH: ${ML_MODEL_PATH:-/app/models/payload_clf.joblib}", compose_yml)
         self.assertIn("ML_MODEL_SHA256: ${ML_MODEL_SHA256:-}", compose_yml)
-        self.assertIn("ML_BLOCK_THRESHOLD: ${ML_BLOCK_THRESHOLD:-0.85}", compose_yml)
-        self.assertIn("ML_REVIEW_THRESHOLD: ${ML_REVIEW_THRESHOLD:-0.55}", compose_yml)
+        self.assertIn("ML_BLOCK_THRESHOLD: ${ML_BLOCK_THRESHOLD:-0.98}", compose_yml)
+        self.assertIn("ML_REVIEW_THRESHOLD: ${ML_REVIEW_THRESHOLD:-0.68}", compose_yml)
         self.assertIn("ML_MODE: ${ML_MODE:-detect_only}", compose_yml)
         self.assertIn("ML_MAX_PAYLOAD_CHARS: ${ML_MAX_PAYLOAD_CHARS:-4096}", compose_yml)
 

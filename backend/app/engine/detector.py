@@ -133,7 +133,7 @@ SQLI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "UNION SELECT",
         re.compile(
-            r"(?:\bunion\s+(?:all\s+)?select\s+(?:\*|null\b|\d+|['\"\w.]+\s*,|\(\s*select\b)"
+            r"(?:\bunion\s+(?:all\s+)?select\s+(?:\*|null\b|@@\w+|\d+|['\"\w.]+\s*,|\(\s*select\b)"
             r"|\bunion\s*(?:all\s*)?\(\s*select\b"
             r"|['\")\d]\s*union\s+(?:all\s+)?select\b"
             r"|\bunion\s+(?:all\s+)?select\b[^;\n]{0,120}\bfrom\b)",
@@ -149,9 +149,14 @@ SQLI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Boolean / Arithmetic Tautology",
         re.compile(
-            r"(?:['\"]\s*(?:or|and)\s+['\"]?[a-z0-9_]+['\"]?\s*=\s*['\"]?[a-z0-9_]+['\"]?"
+            r"(?:['\"]\s*(?:or|and)\s+\(?\s*['\"]{0,2}[a-z0-9_]+['\"]{0,2}\s*=\s*['\"]{0,2}[a-z0-9_]+['\"]{0,2}\s*\)?"
             r"|(?:['\")]|\b\d+\b)\s*(?:or|and)\s+(\d{1,10})\s*=\s*\1\b(?=\s*(?:--|#|$|;|['\")]))"
-            r"|\b(?:or|and)\s+'([^']{1,32})'\s*=\s*'\2')",
+            r"|\b(?:or|and)\s+'([^']{1,32})'\s*=\s*'\2'"
+            r"|(?:^|[\s'\"();,/])(?:or|and)\s+\(?\s*['\"]{1,2}([a-z0-9_]{1,16})['\"]{1,2}\s*=\s*['\"]{1,2}\3['\"]{0,2}\s*\)?(?=\s*(?:--|#|$|;|['\")]))"
+            r"|(?:^|[\s'\"();,/])(?:or)\s+(\d{1,6})\s*=\s*\4(?=\s*(?:--|#|$|;|['\")]|\bor\b))"
+            r"|(?:^|[\s'\"();,/])(?:or)\s+([a-z])\s*=\s*\5(?=\s*(?:--|#|$|;|['\")]))"
+            r"|(?:^|[\s'\"();,/])(?:or)\s+(\d{1,6})\s*>\s*(\d{1,6})(?=\s*(?:--|#|$|;|['\")]))"
+            r"|(?:^|[\s'\"();,/])(?:or)\s+''\s*=\s*'(?=\s*(?:--|#|$|;)))",
             re.IGNORECASE,
         ),
         5,
@@ -159,7 +164,14 @@ SQLI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Error-Based / Metadata SQLi",
         re.compile(
-            r"\b(?:extractvalue|updatexml|load_file|benchmark)\s*\(|\binformation_schema\b",
+            r"\b(?:extractvalue|updatexml|load_file|benchmark)\s*\("
+            r"|\binformation_schema\b"
+            r"|(?:\bexec(?:ute)?\s+(?:master\.{1,2}\s*)?xp_cmdshell\b|\bxp_cmdshell\s*\()"
+            r"|(?:\bexec(?:ute)?\s+sp_executesql\b|\bsp_executesql\s+n?')"
+            r"|\butl_http\.request\s*\("
+            r"|\|\|\s*utl_http\.request\b"
+            r"|\bexecute\s+immediate\s+['\"]"
+            r"|\bdeclare\s+@[a-z_][a-z0-9_]*\s+(?:n?var)?char\b",
             re.IGNORECASE,
         ),
         6,
@@ -172,7 +184,7 @@ SQLI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
             r"|delete\s+from\b"
             r"|insert\s+into\b"
             r"|update\s+[a-z_][a-z0-9_]*\s+set\b"
-            r"|(?:exec|execute)\s+(?:sp_|xp_|\w+\s*\())"
+            r"|(?:exec|execute)\s+(?:sp_|xp_|immediate\b|\w+\s*\())"
             r"|['\")]\s*;\s*(?:select|drop|delete|update|insert|exec|execute)\b)",
             re.IGNORECASE,
         ),
@@ -191,7 +203,7 @@ SQLI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "SQL Subquery Injection",
         re.compile(
-            r"(?:\b(?:and|or)\b\s+\(\s*select\b\s+(?:(?:\*|\d+|null\b|count\s*\([^)]{0,64}\))\s+from\s+(?!(?:the|your|our|this|a|an)\b)[a-z_][a-z0-9_.]*"
+            r"(?:\b(?:and|or)\b\s+(?:\d+\s+in\s*)?\(\s*select\b\s+(?:(?:\*|\d+|null\b|count\s*\([^)]{0,64}\))\s+from\s+(?!(?:the|your|our|this|a|an)\b)[a-z_][a-z0-9_.]*"
             r"|(?:distinct\s+)?[a-z_][a-z0-9_.]*(?:\s*,\s*[a-z_][a-z0-9_.]*)*\s+from\s+(?!(?:the|your|our|this|a|an)\b)[a-z_][a-z0-9_.]*(?:\s+(?:where|limit|offset|order\s+by|group\s+by)\b|\s*\)\s*(?:=|>|<|!=|<>|--|#)))"
             r"|(?:\|\||['\"])\s*\(\s*select\b[^)]{0,200}\bfrom\s+(?!(?:the|your|our|this|a|an)\b)[a-z_][a-z0-9_.]*)",
             re.IGNORECASE,
@@ -235,16 +247,26 @@ XSS_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "<style> CSS XSS",
         re.compile(
-            r"<\s*style\b[^<>]{0,256}>[^<]{0,1024}(?:@import\b|expression\s*\(|url\s*\(\s*[\"']?\s*javascript\s*:)",
+            r"<\s*style\b[^<>]{0,256}>[^<]{0,1024}(?:@import\b|@im\\port\b|expression\s*\(|-moz-binding\s*:|url\s*\(\s*[\"']?\s*javascript\s*:)"
+            r"|style\s*=\s*[\"'][^\"']{0,256}(?:expression\s*\(|-moz-binding\s*:)",
             re.IGNORECASE,
         ),
         6,
     ),
+    (
+        "Dangerous Scriptable Tag Attribute",
+        re.compile(
+            r"<\s*(?:layer|object)\b[^<>]{0,256}\b(?:src|data)\s*=",
+            re.IGNORECASE,
+        ),
+        5,
+    ),
+    ("UTF-7 Script XSS", re.compile(r"\+ADw-\s*script\b", re.IGNORECASE), 6),
     ("data:text/html URI", re.compile(r"data\s*:\s*text/html\b", re.IGNORECASE), 6),
     (
         "javascript: URI in Attribute/Call",
         re.compile(
-            r"(?:(?:href|src|action|formaction|next|url|redirect)\s*=\s*[\"']?\s*javascript\s*:|javascript\s*:\s*[a-zA-Z_$][\w$.]{0,64}\s*\()",
+            r"(?:(?:href|src|action|formaction|next|url|redirect)\s*=\s*[\"']?\s*(?:javascript|vbscript|livescript|mocha)\s*:|javascript\s*:\s*[a-zA-Z_$][\w$.]{0,64}\s*\()",
             re.IGNORECASE,
         ),
         5,
@@ -261,7 +283,8 @@ CMDI_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Shell Command Substitution / Pipe / Newline",
         re.compile(
-            r"(?:\$\(|[\r\n])\s*(?:cat|ls|id|whoami|uname|pwd|nc|ncat|bash|sh|curl|wget|python[23]?|perl|php|ping|env|printenv|nslookup|dig|powershell|cmd\s+/c|certutil|bitsadmin)\b(?=$|\s|[;|&<>\)`])"
+            r"(?:\$\(|[\r\n])\s*(?:echo|printf|cat|ls|id|whoami|uname|pwd|nc|ncat|bash|sh|curl|wget|python[23]?|perl|php|ping|env|printenv|nslookup|dig|powershell|cmd\s+/c|certutil|bitsadmin)\b(?=$|\s|[;|&<>\)`])"
+            r"|(?:;|\|\||\|(?!\|)|&&|[\r\n])\s*[^;\n]{0,40}\$\(\(\s*\d+\s*[+\-*/]\s*\d+\s*\)\)"
             r"|(?:\|\||\|(?!\|)|&&)\s*(?:cat|ls|id|whoami|uname|pwd|nc|ncat|bash|sh|curl|wget|python[23]?|perl|php|ping|env|printenv|nslookup|dig|powershell|cmd\s+/c|certutil|bitsadmin)\b(?=$|\s|[;|&<>\)`])"
             r"|\s&\s*(?:powershell|cmd\s+/c|certutil|bitsadmin|nslookup|dig|whoami|curl|wget)\b(?=$|\s|[;|&<>\)`])"
             r"|;\s*(?:whoami|uname|nc|ncat|bash|sh|curl|wget|python[23]?|perl|php|nslookup|dig|powershell|cmd\s+/c|certutil|bitsadmin)\b(?=$|\s|[;|&<>\)`])"
@@ -319,13 +342,14 @@ _COMMAND_PARAM_KV_RE = re.compile(
 PATH_TRAVERSAL_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Multi-Segment Traversal (../../)",
-        re.compile(r"(?:\.{2,}[/\\]+){2,}", re.IGNORECASE),
+        re.compile(r"(?:\.{2,}[/\\]+){2,}|(?:(?:%[/\\]|[/\\]+)\.{2,}){2,}", re.IGNORECASE),
         5,
     ),
     (
         "Sensitive Host File Probe",
         re.compile(
-            r"(?:/|\\)(?:etc[/\\](?:passwd|shadow|hosts|sudoers|issue)|proc[/\\]self[/\\]|proc[/\\]\d+[/\\](?:environ|cmdline|mem|fd|maps|status)|root[/\\]\.ssh|windows[/\\](?:win\.ini|system32))"
+            r"(?:/|\\)(?:etc[/\\](?:passwd|shadow|hosts|sudoers|issue)|proc[/\\]self[/\\]|proc[/\\]\d+[/\\](?:environ|cmdline|mem|fd|maps|status)|root[/\\]\.ssh|windows[/\\](?:win\.ini|system32)|boot[/\\]grub[/\\]grub\.conf|inetpub[/\\]wwwroot[/\\]global\.asa)"
+            r"|(?<!~)(?:^|[/\\])\.(?:bash_history|bash_profile|bashrc)(?=$|[/?&\"'#\s,;])"
             r"|\.git[/\\]config\b"
             r"|\b(?:web\.config|boot\.ini)\b",
             re.IGNORECASE,
@@ -975,9 +999,23 @@ class DetectionEngine:
             if label == "SQL ORDER BY Comment Probe":
                 return "order" in lower_norm and "by" in lower_norm and ("--" in normalized or "#" in normalized)
             if label == "Boolean / Arithmetic Tautology":
-                return "=" in normalized and ("or" in lower_norm or "and" in lower_norm)
+                return ("=" in normalized or ">" in normalized) and ("or" in lower_norm or "and" in lower_norm)
             if label == "Error-Based / Metadata SQLi":
-                return any(k in lower_norm for k in ("extractvalue", "updatexml", "load_file", "benchmark", "information_schema"))
+                return any(
+                    k in lower_norm
+                    for k in (
+                        "extractvalue",
+                        "updatexml",
+                        "load_file",
+                        "benchmark",
+                        "information_schema",
+                        "xp_cmdshell",
+                        "sp_executesql",
+                        "utl_http",
+                        "execute",
+                        "declare",
+                    )
+                )
             if label == "Stacked Query":
                 return ";" in normalized
             if label == "SQL Quote + Comment Termination":
@@ -992,16 +1030,18 @@ class DetectionEngine:
                 return "0x" in lower_norm
             if label == "Weak Inline SQL Comment":
                 return has_inline_comment
-            if label in ("<script> tag", "HTML Tag Event Handler", "iframe srcdoc XSS"):
+            if label in ("<script> tag", "HTML Tag Event Handler", "iframe srcdoc XSS", "Dangerous Scriptable Tag Attribute"):
                 return "<" in normalized
             if label == "<style> CSS XSS":
-                return "<" in normalized and "style" in lower_norm
+                return "style" in lower_norm
+            if label == "UTF-7 Script XSS":
+                return "+adw-" in lower_norm
             if label == "Inline Event Handler":
                 return "=" in normalized and "on" in lower_norm
             if label == "data:text/html URI":
                 return ":" in normalized and "data" in lower_norm
             if label in ("javascript: URI in Attribute/Call", "Weak javascript: Scheme"):
-                return "javascript" in lower_norm
+                return any(s in lower_norm for s in ("javascript", "vbscript", "livescript", "mocha"))
             if label == "JNDI / Log4Shell Injection":
                 return "${" in normalized
             if label == "Shell IFS / Brace Obfuscation":
@@ -1021,7 +1061,22 @@ class DetectionEngine:
             if label == "Sensitive Host File Probe":
                 return any(
                     k in lower_norm
-                    for k in ("etc/", "proc/", "win.ini", "windows", ".ssh", ".git/", "web.config", "boot.ini")
+                    for k in (
+                        "etc/",
+                        "etc\\",
+                        "proc/",
+                        "win.ini",
+                        "windows",
+                        ".ssh",
+                        ".git/",
+                        "web.config",
+                        "boot.ini",
+                        "grub.conf",
+                        "global.asa",
+                        ".bashrc",
+                        ".bash_history",
+                        ".bash_profile",
+                    )
                 )
             return True
 
@@ -1054,7 +1109,12 @@ class DetectionEngine:
                 threshold = max(1, int(getattr(xss_rule, "anomaly_threshold", DEFAULT_ANOMALY_THRESHOLD) or DEFAULT_ANOMALY_THRESHOLD))
                 relevant_xss = [p for p in XSS_SCORED_PATTERNS if _pattern_relevant(p[0])]
                 if relevant_xss:
-                    hit, label, score = self._evaluate_scored_patterns((normalized,), relevant_xss, threshold)
+                    xss_targets: tuple[str, ...] = (
+                        (normalized, self.strip_inline_sql_comments(normalized))
+                        if has_inline_comment
+                        else (normalized,)
+                    )
+                    hit, label, score = self._evaluate_scored_patterns(xss_targets, relevant_xss, threshold)
                     if hit:
                         matched_rule = xss_rule
                         matched_pattern = label
@@ -1148,6 +1208,22 @@ class DetectionEngine:
         combined = f"{event.endpoint or ''} {event.payload or ''}".strip()
         return clf.predict_proba(combined)
 
+    def _resolve_ml_thresholds(self) -> tuple[float, float]:
+        clf = self._ml_classifier if self._ml_classifier is not None else get_ml_classifier()
+        raw_block = getattr(clf, "block_threshold", None) if clf is not None else None
+        raw_review = getattr(clf, "review_threshold", None) if clf is not None else None
+        block_thr = (
+            float(raw_block)
+            if isinstance(raw_block, (int, float)) and not isinstance(raw_block, bool)
+            else settings.ml_block_threshold
+        )
+        review_thr = (
+            float(raw_review)
+            if isinstance(raw_review, (int, float)) and not isinstance(raw_review, bool)
+            else settings.ml_review_threshold
+        )
+        return block_thr, min(review_thr, block_thr)
+
     @staticmethod
     def _build_ml_rule() -> SimpleNamespace:
         is_enforce = settings.ml_mode == "enforce"
@@ -1194,18 +1270,19 @@ class DetectionEngine:
             )
 
         if ml_score is not None:
-            if ml_score >= settings.ml_block_threshold:
+            block_thr, review_thr = self._resolve_ml_thresholds()
+            if ml_score >= block_thr:
                 return await self._persist_finding(
                     db,
                     event,
                     self._build_ml_rule(),
-                    f"ml_score={ml_score:.4f} >= {settings.ml_block_threshold:.2f}",
+                    f"ml_score={ml_score:.4f} >= {block_thr:.2f}",
                     is_whitelisted,
                     score=int(round(ml_score * 10)),
                     detection_source="ml",
                     ml_score=ml_score,
                 )
-            if ml_score >= settings.ml_review_threshold:
+            if ml_score >= review_thr:
                 safe_ep = redact_sensitive_text((event.endpoint or "")[:200])
                 logger.info(
                     "ML review candidate: ip=%s method=%s endpoint=%s score=%.4f (review_threshold=%.2f)",
@@ -1213,7 +1290,7 @@ class DetectionEngine:
                     event.method,
                     safe_ep,
                     ml_score,
-                    settings.ml_review_threshold,
+                    review_thr,
                 )
 
         return None

@@ -188,8 +188,8 @@ class Settings(BaseSettings):
     ml_enabled: bool = False
     ml_model_path: str = "models/payload_clf.joblib"
     ml_model_sha256: str = ""
-    ml_block_threshold: float = 0.85
-    ml_review_threshold: float = 0.55
+    ml_block_threshold: float = 0.98
+    ml_review_threshold: float = 0.68
     ml_mode: str = "detect_only"
     ml_max_payload_chars: int = 4096
 

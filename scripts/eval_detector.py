@@ -126,14 +126,23 @@ async def evaluate(
     redis_mock = MagicMock()
     engine = DetectionEngine(redis_mock, ml_classifier=ml_clf)
     db = _make_mock_db(_build_default_rules())
-    thr = settings.ml_block_threshold if ml_threshold is None else ml_threshold
+    clf_thr = getattr(ml_clf, "block_threshold", None) if ml_clf is not None and ml_clf.enabled else None
+    default_thr = (
+        float(clf_thr)
+        if isinstance(clf_thr, (int, float)) and not isinstance(clf_thr, bool)
+        else settings.ml_block_threshold
+    )
+    thr = default_thr if ml_threshold is None else ml_threshold
 
     old_ml_enabled = settings.ml_enabled
     old_ml_thr = settings.ml_block_threshold
     old_ml_mode = settings.ml_mode
+    old_clf_thr = clf_thr
     settings.ml_enabled = mode == "hybrid" and ml_clf is not None and ml_clf.enabled
     settings.ml_block_threshold = thr
     settings.ml_mode = "detect_only"
+    if ml_clf is not None and ml_threshold is not None and isinstance(old_clf_thr, (int, float)):
+        ml_clf.block_threshold = thr
 
     tp = fp = tn = fn = 0
     strong_tp = strong_fn = weak_count = 0
@@ -214,6 +223,8 @@ async def evaluate(
         settings.ml_enabled = old_ml_enabled
         settings.ml_block_threshold = old_ml_thr
         settings.ml_mode = old_ml_mode
+        if ml_clf is not None and ml_threshold is not None and isinstance(old_clf_thr, (int, float)):
+            ml_clf.block_threshold = float(old_clf_thr)
 
     precision, recall, f1 = _prf(tp, fp, fn)
     fp_rate = fp / len(benign) if benign else 0.0
