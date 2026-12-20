@@ -1,0 +1,13 @@
+.git
+.env*
+node_modules/
+__pycache__/
+*.py[cod]
+docs/
+tests/
+.data/
+dist/
+server.js
+backend/
+.aistudio/
+coverage/

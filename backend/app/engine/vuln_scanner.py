@@ -1,6 +1,8 @@
 import asyncio
 import json
+import os
 import subprocess
+import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 
@@ -115,10 +117,20 @@ def _parse_pip_audit_output(raw_stdout: str, now_iso: str) -> list[VulnReportIte
                 else "Kiểm tra bản vá mới nhất từ PyPI"
             )
             cvss, severity = _extract_cvss_and_severity(vuln)
+            primary_id = str(vuln.get("id") or "PYSEC-UNKNOWN").strip()
+            aliases = [str(a).strip() for a in (vuln.get("aliases") or []) if str(a).strip()]
+            cve_alias = next((a.upper() for a in aliases if a.upper().startswith("CVE-")), None)
+            chosen_cve = cve_alias or primary_id
+            raw_desc = (vuln.get("description") or "Lỗ hổng gói phụ thuộc Python").strip()
+            if cve_alias and primary_id and primary_id != cve_alias and primary_id not in raw_desc:
+                title_text = f"[{primary_id}] {raw_desc}"
+            else:
+                title_text = raw_desc
+
             findings.append(
                 VulnReportItem(
-                    cve_id=vuln.get("id", "PYSEC-UNKNOWN"),
-                    title=(vuln.get("description") or "Lỗ hổng gói phụ thuộc Python")[:240],
+                    cve_id=chosen_cve,
+                    title=title_text[:240],
                     component=f"{dep_name}=={dep_ver}",
                     cvss=cvss,
                     severity=severity,
@@ -146,43 +158,86 @@ def _check_app_security_config(now_iso: str) -> list[VulnReportItem]:
     return findings
 
 
-def audit_python_dependencies(requirements_path: str = "requirements.txt") -> list[VulnReportItem]:
-    """Phiên bản đồng bộ dùng cho script kiểm thử độc lập."""
-    now_iso = datetime.now(timezone.utc).isoformat()
+def _get_pip_audit_cache_dir() -> str:
+    candidate = os.environ.get("PIP_AUDIT_CACHE_DIR") or os.path.join(tempfile.gettempdir(), "pip-audit-cache")
     try:
-        proc = subprocess.run(
-            ["pip-audit", "-r", requirements_path, "--format", "json"],
-            capture_output=True,
-            text=True,
-            timeout=20,
-            check=False,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise VulnScanError("Quét pip-audit vượt quá thời gian chờ (20s) và đã bị dừng.") from exc
-    except (FileNotFoundError, OSError, subprocess.SubprocessError) as exc:
-        raise VulnScanError("Không thể khởi chạy pip-audit trên hệ thống.") from exc
+        os.makedirs(candidate, exist_ok=True)
+        return candidate
+    except OSError:
+        fallback = os.path.join(tempfile.gettempdir(), "pip-audit-cache")
+        os.makedirs(fallback, exist_ok=True)
+        return fallback
 
-    if proc.returncode not in (0, 1) or not proc.stdout.strip():
-        err_detail = (proc.stderr or "").strip()[:200]
+
+def _build_pip_audit_cmd(cache_dir: str, requirements_path: str | None = None) -> list[str]:
+    """Build the pip-audit CLI invocation shared by sync and async runners.
+
+    When scanning the active runtime environment (requirements_path is None or the
+    default 'requirements.txt'), use ``--local``. When a caller supplies a distinct
+    requirements file path, audit that file directly via ``-r``.
+    """
+    cmd = [
+        "pip-audit",
+        "--format",
+        "json",
+        "--progress-spinner",
+        "off",
+        "--cache-dir",
+        cache_dir,
+    ]
+    clean_req = (requirements_path or "").strip()
+    if clean_req and clean_req != "requirements.txt":
+        cmd.extend(["-r", clean_req])
+    else:
+        cmd.append("--local")
+    return cmd
+
+
+def _finalize_pip_audit_result(
+    returncode: int | None,
+    stdout_text: str,
+    stderr_text: str,
+    now_iso: str,
+) -> list[VulnReportItem]:
+    if returncode not in (0, 1) or not stdout_text.strip():
+        err_detail = (stderr_text or "").strip()[:200]
         raise VulnScanError(
-            f"pip-audit thất bại (mã thoát {proc.returncode}){': ' + err_detail if err_detail else ''}."
+            f"pip-audit thất bại (mã thoát {returncode}){': ' + err_detail if err_detail else ''}."
         )
-
-    findings = _parse_pip_audit_output(proc.stdout, now_iso)
+    findings = _parse_pip_audit_output(stdout_text, now_iso)
     findings.extend(_check_app_security_config(now_iso))
     return findings
 
 
-async def audit_python_dependencies_async(requirements_path: str = "requirements.txt") -> list[VulnReportItem]:
-    """Chạy pip-audit bất đồng bộ không làm nghẽn event loop FastAPI."""
+def audit_python_dependencies(requirements_path: str | None = None) -> list[VulnReportItem]:
+    """Phiên bản đồng bộ dùng cho script kiểm thử độc lập (audit môi trường hoặc requirements file)."""
     now_iso = datetime.now(timezone.utc).isoformat()
+    timeout_sec = max(10, int(settings.vuln_scan_timeout_seconds))
+    cmd = _build_pip_audit_cmd(_get_pip_audit_cache_dir(), requirements_path=requirements_path)
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise VulnScanError(f"Quét pip-audit vượt quá thời gian chờ ({timeout_sec}s) và đã bị dừng.") from exc
+    except (FileNotFoundError, OSError, subprocess.SubprocessError) as exc:
+        raise VulnScanError("Không thể khởi chạy pip-audit trên hệ thống.") from exc
+
+    return _finalize_pip_audit_result(proc.returncode, proc.stdout, proc.stderr, now_iso)
+
+
+async def audit_python_dependencies_async(requirements_path: str | None = None) -> list[VulnReportItem]:
+    """Chạy pip-audit bất đồng bộ trên môi trường đang cài hoặc requirements file chỉ định."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    timeout_sec = max(10, int(settings.vuln_scan_timeout_seconds))
+    cmd = _build_pip_audit_cmd(_get_pip_audit_cache_dir(), requirements_path=requirements_path)
     try:
         proc = await asyncio.create_subprocess_exec(
-            "pip-audit",
-            "-r",
-            requirements_path,
-            "--format",
-            "json",
+            *cmd,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -190,20 +245,12 @@ async def audit_python_dependencies_async(requirements_path: str = "requirements
         raise VulnScanError("Không tìm thấy hoặc không thể khởi chạy pip-audit trong backend.") from exc
 
     try:
-        stdout_bytes, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=25.0)
+        stdout_bytes, stderr_bytes = await asyncio.wait_for(proc.communicate(), timeout=float(timeout_sec))
     except asyncio.TimeoutError as exc:
         proc.kill()
         await proc.wait()
-        raise VulnScanError("Quét pip-audit vượt quá thời gian chờ (25s) và đã bị dừng.") from exc
+        raise VulnScanError(f"Quét pip-audit vượt quá thời gian chờ ({timeout_sec}s) và đã bị dừng.") from exc
 
     stdout_text = stdout_bytes.decode("utf-8", errors="ignore").strip()
     stderr_text = stderr_bytes.decode("utf-8", errors="ignore").strip()
-    if proc.returncode not in (0, 1) or not stdout_text:
-        err_detail = stderr_text[:200]
-        raise VulnScanError(
-            f"pip-audit thất bại (mã thoát {proc.returncode}){': ' + err_detail if err_detail else ''}."
-        )
-
-    findings = _parse_pip_audit_output(stdout_text, now_iso)
-    findings.extend(_check_app_security_config(now_iso))
-    return findings
+    return _finalize_pip_audit_result(proc.returncode, stdout_text, stderr_text, now_iso)

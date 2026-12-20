@@ -1,0 +1,77 @@
+import asyncio
+from logging.config import fileConfig
+
+from alembic import context
+from sqlalchemy import pool
+from sqlalchemy.ext.asyncio import async_engine_from_config
+
+from app.core.config import settings
+from app.core.db import ADVISORY_LOCK_INIT_ID, Base
+
+config = context.config
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
+
+configured_url = config.get_main_option("sqlalchemy.url")
+if not configured_url:
+    config.set_main_option("sqlalchemy.url", settings.database_url)
+target_metadata = Base.metadata
+
+
+def run_migrations_offline() -> None:
+    url = config.get_main_option("sqlalchemy.url") or settings.database_url
+    context.configure(
+        url=url,
+        target_metadata=target_metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def do_run_migrations(connection) -> None:
+    dialect_name = getattr(getattr(connection, "dialect", None), "name", "")
+    is_pg = dialect_name == "postgresql"
+    if is_pg:
+        connection.exec_driver_sql(f"SELECT pg_advisory_lock({ADVISORY_LOCK_INIT_ID})")
+    try:
+        context.configure(connection=connection, target_metadata=target_metadata)
+        with context.begin_transaction():
+            context.run_migrations()
+    finally:
+        if is_pg:
+            connection.exec_driver_sql(f"SELECT pg_advisory_unlock({ADVISORY_LOCK_INIT_ID})")
+
+
+async def run_async_migrations() -> None:
+    connectable_from_attr = config.attributes.get("connection")
+    if connectable_from_attr is not None:
+        do_run_migrations(connectable_from_attr)
+        return
+
+    configuration = config.get_section(config.config_ini_section, {})
+    if not configuration.get("sqlalchemy.url"):
+        configuration["sqlalchemy.url"] = config.get_main_option("sqlalchemy.url") or settings.database_url
+    connectable = async_engine_from_config(
+        configuration,
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+    async with connectable.connect() as connection:
+        await connection.run_sync(do_run_migrations)
+    await connectable.dispose()
+
+
+def run_migrations_online() -> None:
+    connectable_from_attr = config.attributes.get("connection")
+    if connectable_from_attr is not None:
+        do_run_migrations(connectable_from_attr)
+        return
+    asyncio.run(run_async_migrations())
+
+
+if context.is_offline_mode():
+    run_migrations_offline()
+else:
+    run_migrations_online()

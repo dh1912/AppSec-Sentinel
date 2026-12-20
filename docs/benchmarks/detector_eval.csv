@@ -1,0 +1,2 @@
+timestamp,total_attacks,total_benign,tp,fp,tn,fn,precision,recall,f1,avg_latency_ms
+2026-12-19T01:44:36.295623+00:00,43,40,43,0,40,0,1.0,1.0,1.0,0.138

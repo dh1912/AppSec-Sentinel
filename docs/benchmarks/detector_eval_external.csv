@@ -1,0 +1,2 @@
+timestamp,corpus,total_attacks,total_benign,tp,fp,tn,fn,precision,recall,f1,fp_rate,avg_latency_ms
+2026-12-20T08:46:59.646575+00:00,eval_external,353,248,138,0,248,215,1.0,0.3909,0.5621,0.0,0.097

@@ -1,0 +1,47 @@
+groups:
+  - name: appsec_sentinel_waf
+    interval: 30s
+    rules:
+      - alert: SentinelHighWafErrorRate
+        expr: |
+          (rate(sentinel_waf_errors_total[5m]) / clamp_min(rate(sentinel_http_requests_total[5m]), 0.01)) > 0.01
+        for: 5m
+        labels:
+          severity: critical
+          service: appsec-sentinel
+        annotations:
+          summary: "AppSec Sentinel WAF error rate exceeded 1%"
+          description: "Unexpected detector errors exceeded 1% of HTTP requests for 5 minutes. Inspect WAF-ERROR events and API logs."
+
+      - alert: SentinelBlockedIpSpike
+        expr: |
+          rate(sentinel_waf_blocks_total[5m]) * 60 > 50
+        for: 2m
+        labels:
+          severity: warning
+          service: appsec-sentinel
+        annotations:
+          summary: "Spike in WAF blocks (>50/min)"
+          description: "Blocked requests exceeded 50/min over the last 2 minutes. Verify whether this is an active attack or a false-positive rule regression."
+
+      - alert: SentinelDetectorLatencyHigh
+        expr: |
+          histogram_quantile(0.95, sum(rate(sentinel_detector_latency_ms_bucket[5m])) by (le)) > 50
+        for: 5m
+        labels:
+          severity: warning
+          service: appsec-sentinel
+        annotations:
+          summary: "Detector p95 latency exceeded 50ms"
+          description: "WAF signature inspection latency p95 stayed above 50ms for 5 minutes."
+
+      - alert: SentinelDependencyDegraded
+        expr: |
+          probe_success{job="sentinel-health-details"} == 0 or up{job="sentinel-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: appsec-sentinel
+        annotations:
+          summary: "AppSec Sentinel API, PostgreSQL, or Redis health check failed"
+          description: "Target /api/v1/health/details or sentinel-api scrape target is unhealthy (degraded Postgres/Redis/FIM)."

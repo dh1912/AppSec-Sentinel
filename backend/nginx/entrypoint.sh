@@ -1,28 +1,60 @@
 #!/bin/sh
 set -eu
 
-BLOCKLIST="/etc/nginx/conf.d/blocked_ips.conf"
+BLOCKLIST="/etc/nginx/blocklist/blocked_ips.conf"
+BLOCKLIST_DIR="/etc/nginx/blocklist"
 CONF_TARGET="/etc/nginx/conf.d/default.conf"
 TLS_CERT="${NGINX_TLS_CERT:-/etc/nginx/certs/tls.crt}"
 TLS_KEY="${NGINX_TLS_KEY:-/etc/nginx/certs/tls.key}"
 APP_ENV_VAL="${APP_ENV:-production}"
 EXTERNAL_TLS="${EXTERNAL_TLS_TERMINATION:-false}"
+TRUSTED_CIDRS="${NGINX_TRUSTED_PROXY_CIDRS:-}"
+BFF_UPSTREAM="${NGINX_BFF_UPSTREAM:-http://172.28.0.14:3000}"
 
-# Khoi tao tep blocked_ips.conf rong neu volume moi chua co va dong bo quyen cho container sentinel-api (UID 10001)
+# Khoi tao thu muc blocklist rieng cho sentinel-api (UID 10001) va tep blocked_ips.conf rong
+mkdir -p "$BLOCKLIST_DIR"
 if [ ! -f "$BLOCKLIST" ]; then
   touch "$BLOCKLIST"
 fi
-chown 10001:10001 /etc/nginx/conf.d "$BLOCKLIST" 2>/dev/null || true
-chmod 0755 /etc/nginx/conf.d 2>/dev/null || true
+# Tam dua ve root truoc khi chmod de khong can cap_add FOWNER neu tep da thuoc UID 10001 tu lan chay truoc
+chown 0:0 "$BLOCKLIST_DIR" "$BLOCKLIST" 2>/dev/null || true
+chmod 0755 "$BLOCKLIST_DIR" 2>/dev/null || true
 chmod 0644 "$BLOCKLIST" 2>/dev/null || true
+chown 10001:10001 "$BLOCKLIST_DIR" "$BLOCKLIST" 2>/dev/null || true
 
 if [ -f "$TLS_CERT" ] && [ -f "$TLS_KEY" ]; then
   cat > "$CONF_TARGET" <<EOF
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+map \$uri \$api_csp_header {
+    default "";
+    ~^/api/v1/ "default-src 'self'; frame-ancestors 'none'; object-src 'none'";
+    ~^/ws/     "default-src 'self'; frame-ancestors 'none'; object-src 'none'";
+}
+
+limit_req_zone \$binary_remote_addr zone=api_rate:10m rate=20r/s;
+limit_conn_zone \$binary_remote_addr zone=conn_per_ip:10m;
+
 server {
     listen 80;
     server_name _;
     server_tokens off;
-    return 301 https://\$host\$request_uri;
+
+    location = /api/v1/health {
+        proxy_pass http://sentinel-api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto http;
+    }
+
+    location / {
+        return 301 https://\$host\$request_uri;
+    }
 }
 
 server {
@@ -30,16 +62,38 @@ server {
     server_name _;
     server_tokens off;
     client_max_body_size 256k;
+    limit_req_status 429;
+    limit_conn_status 429;
 
     ssl_certificate $TLS_CERT;
     ssl_certificate_key $TLS_KEY;
     ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_timeout 1d;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_tickets off;
+
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Content-Security-Policy \$api_csp_header always;
 
-    include /etc/nginx/conf.d/blocked_ips.conf;
+    include $BLOCKLIST;
 
-    location / {
+    location = /api/v1/health {
+        proxy_pass http://sentinel-api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location /api/v1/ {
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
         proxy_pass http://sentinel-api:8000;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -47,42 +101,180 @@ server {
         proxy_set_header X-Forwarded-For \$remote_addr;
         proxy_set_header X-Forwarded-Proto https;
         proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection \$connection_upgrade;
+    }
+
+    location /ws/ {
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
+        proxy_pass http://sentinel-api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+    }
+
+    location = /api/stream {
+        proxy_pass $BFF_UPSTREAM;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
+    }
+
+    location / {
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
+        proxy_pass $BFF_UPSTREAM;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
     }
 }
 EOF
 elif [ "$APP_ENV_VAL" = "production" ]; then
   if [ "$EXTERNAL_TLS" = "true" ]; then
-    cat > "$CONF_TARGET" <<'EOF'
+    REALIP_LINES=""
+    GEO_LINES=""
+    for cidr in $(printf '%s' "$TRUSTED_CIDRS" | tr ',' ' '); do
+      [ -n "$cidr" ] || continue
+      REALIP_LINES="${REALIP_LINES}    set_real_ip_from ${cidr};
+"
+      GEO_LINES="${GEO_LINES}    ${cidr} 1;
+"
+    done
+    if [ -z "$GEO_LINES" ]; then
+      echo "ERROR: NGINX_TRUSTED_PROXY_CIDRS must be explicitly configured when EXTERNAL_TLS_TERMINATION=true." >&2
+      exit 1
+    fi
+
+    cat > "$CONF_TARGET" <<EOF
+map \$http_upgrade \$connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+map \$uri \$api_csp_header {
+    default "";
+    ~^/api/v1/ "default-src 'self'; frame-ancestors 'none'; object-src 'none'";
+    ~^/ws/     "default-src 'self'; frame-ancestors 'none'; object-src 'none'";
+}
+
+geo \$realip_remote_addr \$is_trusted_tls_proxy {
+    default 0;
+$GEO_LINES}
+
+map "\$is_trusted_tls_proxy:\$http_x_forwarded_proto" \$trusted_https_ok {
+    default 0;
+    "1:https" 1;
+}
+
+map \$trusted_https_ok \$proxy_forwarded_proto {
+    default http;
+    1 https;
+}
+
+limit_req_zone \$binary_remote_addr zone=api_rate:10m rate=20r/s;
+limit_conn_zone \$binary_remote_addr zone=conn_per_ip:10m;
+
 server {
     listen 80;
     server_name _;
     server_tokens off;
     client_max_body_size 256k;
+    limit_req_status 429;
+    limit_conn_status 429;
 
-    include /etc/nginx/conf.d/blocked_ips.conf;
+$REALIP_LINES    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Content-Security-Policy \$api_csp_header always;
+
+    include $BLOCKLIST;
 
     location = /api/v1/health {
         proxy_pass http://sentinel-api:8000;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto \$proxy_forwarded_proto;
+    }
+
+    location /api/v1/ {
+        if (\$trusted_https_ok != 1) {
+            return 403;
+        }
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
+        proxy_pass http://sentinel-api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+    }
+
+    location /ws/ {
+        if (\$trusted_https_ok != 1) {
+            return 403;
+        }
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
+        proxy_pass http://sentinel-api:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection \$connection_upgrade;
+    }
+
+    location = /api/stream {
+        if (\$trusted_https_ok != 1) {
+            return 403;
+        }
+        proxy_pass $BFF_UPSTREAM;
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 3600s;
     }
 
     location / {
-        if ($http_x_forwarded_proto != "https") {
+        if (\$trusted_https_ok != 1) {
             return 403;
         }
-        proxy_pass http://sentinel-api:8000;
+        limit_req zone=api_rate burst=40 nodelay;
+        limit_conn conn_per_ip 30;
+        proxy_pass $BFF_UPSTREAM;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Proto https;
     }
 }
 EOF
@@ -111,7 +303,14 @@ while kill -0 "$NGINX_PID" 2>/dev/null; do
     CUR_HASH="$(sha256sum "$BLOCKLIST" | awk '{print $1}')"
     if [ "$CUR_HASH" != "$LAST_HASH" ]; then
       if nginx -t >/dev/null 2>&1; then
-        nginx -s reload >/dev/null 2>&1 || true
+        if nginx -s reload >/dev/null 2>&1; then
+          LAST_HASH="$CUR_HASH"
+        else
+          echo "[NGINX-WAF] ERROR: nginx -s reload failed after blocklist change." >&2
+        fi
+      else
+        echo "[NGINX-WAF] ERROR: nginx -t validation failed for updated $BLOCKLIST; skipping reload." >&2
+        nginx -t >&2 || true
         LAST_HASH="$CUR_HASH"
       fi
     fi

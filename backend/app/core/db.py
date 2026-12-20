@@ -1,11 +1,15 @@
 from datetime import datetime, timezone
 from typing import AsyncGenerator
 
-from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text, select
+from sqlalchemy import Boolean, DateTime, Float, Index, Integer, String, Text, inspect as sa_inspect, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.config import settings
+
+ADVISORY_LOCK_INIT_ID = 72819401
+WHITELIST_SEEDED_FLAG = "whitelist_seeded_v1"
+RULES_V2_SEEDED_FLAG = "rules_v2_seeded"
 
 engine = create_async_engine(settings.database_url, echo=False, pool_pre_ping=True)
 AsyncSessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
@@ -17,6 +21,9 @@ class Base(DeclarativeBase):
 
 class AttackEventModel(Base):
     __tablename__ = "attack_events"
+    __table_args__ = (
+        Index("ix_attack_events_type_occurred", "attack_type", "occurred_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     event_code: Mapped[str] = mapped_column(String(24), unique=True, index=True)
@@ -35,10 +42,15 @@ class AttackEventModel(Base):
     matched_pattern: Mapped[str] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(24), default="Logged")
     auto_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    detection_source: Mapped[str] = mapped_column(String(16), default="rule")
+    ml_score: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
 
 
 class BlockedIpModel(Base):
     __tablename__ = "blocked_ips"
+    __table_args__ = (
+        Index("ix_blocked_ips_expires_at", "expires_at"),
+    )
 
     ip: Mapped[str] = mapped_column(String(64), primary_key=True)
     reason: Mapped[str] = mapped_column(Text)
@@ -93,6 +105,9 @@ class VulnFindingModel(Base):
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
 
 
 class DetectionRuleModel(Base):
@@ -107,7 +122,10 @@ class DetectionRuleModel(Base):
     severity: Mapped[str] = mapped_column(String(16), default="High")
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     auto_block: Mapped[bool] = mapped_column(Boolean, default=True)
+    block_request: Mapped[bool] = mapped_column(Boolean, default=True)
     block_ttl_minutes: Mapped[int] = mapped_column(Integer, default=60)
+    mode: Mapped[str] = mapped_column(String(24), default="enforce")
+    anomaly_threshold: Mapped[int] = mapped_column(Integer, default=5)
 
 
 class AdminCredentialModel(Base):
@@ -116,6 +134,53 @@ class AdminCredentialModel(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default="primary")
     salt_b64: Mapped[str] = mapped_column(String(64))
     password_hash_b64: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class SystemFlagModel(Base):
+    __tablename__ = "system_flags"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(String(255), default="true")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class AuditLogModel(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    occurred_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True
+    )
+    actor: Mapped[str] = mapped_column(String(64), index=True)
+    actor_role: Mapped[str] = mapped_column(String(24), default="admin")
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target: Mapped[str] = mapped_column(String(255), default="")
+    ip_address: Mapped[str] = mapped_column(String(64), default="")
+    outcome: Mapped[str] = mapped_column(String(24), default="success")
+    details_json: Mapped[str] = mapped_column(Text, default="{}")
+
+
+class UserAccountModel(Base):
+    __tablename__ = "user_accounts"
+
+    username: Mapped[str] = mapped_column(String(64), primary_key=True)
+    role: Mapped[str] = mapped_column(String(24), default="viewer")
+    salt_b64: Mapped[str] = mapped_column(String(64))
+    password_hash_b64: Mapped[str] = mapped_column(String(128))
+    totp_secret: Mapped[str | None] = mapped_column(String(256), nullable=True, default=None)
+    pending_totp_secret: Mapped[str | None] = mapped_column(String(256), nullable=True, default=None)
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_used_totp_step: Mapped[int] = mapped_column(Integer, default=0)
+    recovery_codes_json: Mapped[str] = mapped_column(Text, default="[]")
+    token_version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
@@ -181,43 +246,149 @@ DEFAULT_RULES = [
         enabled=True,
         auto_block=False,
         block_ttl_minutes=0,
+        mode="enforce",
+    ),
+    DetectionRuleModel(
+        id="RULE-TRAV-01",
+        name="Chặn truy cập tệp ngoài thư mục gốc (Path Traversal)",
+        attack_type="Path Traversal",
+        mechanism="Canonical URL-Decode + Traversal Signature",
+        threshold_value=1,
+        window_seconds=1,
+        severity="High",
+        enabled=True,
+        auto_block=True,
+        block_ttl_minutes=60,
+        mode="enforce",
+    ),
+    DetectionRuleModel(
+        id="RULE-CMDI-01",
+        name="Phát hiện thực thi lệnh hệ điều hành (OS Command Injection)",
+        attack_type="CMDi",
+        mechanism="Shell Metacharacter + Command Signature",
+        threshold_value=1,
+        window_seconds=1,
+        severity="Critical",
+        enabled=True,
+        auto_block=True,
+        block_ttl_minutes=60,
+        mode="enforce",
+    ),
+    DetectionRuleModel(
+        id="RULE-SSRF-01",
+        name="Ngăn chặn giả mạo yêu cầu nội bộ & Cloud Metadata (SSRF)",
+        attack_type="SSRF",
+        mechanism="Internal Loopback & 169.254.169.254 URI Matcher",
+        threshold_value=1,
+        window_seconds=1,
+        severity="High",
+        enabled=True,
+        auto_block=True,
+        block_request=True,
+        block_ttl_minutes=60,
+        mode="enforce",
+    ),
+    DetectionRuleModel(
+        id="RULE-NOSQLI-01",
+        name="Phát hiện toán tử NoSQL Injection ($ne/$gt/$where/$regex)",
+        attack_type="NoSQLi",
+        mechanism="JSON Operator Key Inspector",
+        threshold_value=1,
+        window_seconds=1,
+        severity="High",
+        enabled=True,
+        auto_block=False,
+        block_request=False,
+        block_ttl_minutes=30,
+        mode="detect_only",
+    ),
+    DetectionRuleModel(
+        id="RULE-SSTI-01",
+        name="Phát hiện Server-Side Template Injection (SSTI)",
+        attack_type="SSTI",
+        mechanism="Template Expression Signature Matcher",
+        threshold_value=1,
+        window_seconds=1,
+        severity="High",
+        enabled=True,
+        auto_block=False,
+        block_request=False,
+        block_ttl_minutes=30,
+        mode="detect_only",
+    ),
+    DetectionRuleModel(
+        id="RULE-MALFORMED-01",
+        name="Chặn dữ liệu JSON lồng sâu bất thường (Malformed-Input)",
+        attack_type="Malformed-Input",
+        mechanism="JSON Depth Guard",
+        threshold_value=1,
+        window_seconds=1,
+        severity="High",
+        enabled=True,
+        auto_block=False,
+        block_request=True,
+        block_ttl_minutes=15,
+        mode="enforce",
     ),
 ]
 
 
-async def init_db() -> None:
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.exec_driver_sql(
-            "ALTER TABLE blocked_ips ADD COLUMN IF NOT EXISTS enforcement_status VARCHAR(64) DEFAULT 'nginx_conf_synced'"
-        )
-        await conn.exec_driver_sql(
-            "ALTER TABLE vuln_findings ALTER COLUMN cvss DROP NOT NULL"
-        )
-        await conn.exec_driver_sql(
-            "ALTER TABLE vuln_findings DROP CONSTRAINT IF EXISTS vuln_findings_cve_id_key"
-        )
-        await conn.exec_driver_sql(
-            "ALTER TABLE vuln_findings ADD COLUMN IF NOT EXISTS finding_key VARCHAR(255)"
-        )
-        await conn.exec_driver_sql(
-            "UPDATE vuln_findings SET finding_key = cve_id || '::' || component WHERE finding_key IS NULL"
-        )
-        await conn.exec_driver_sql(
-            "CREATE UNIQUE INDEX IF NOT EXISTS ix_vuln_findings_finding_key ON vuln_findings (finding_key)"
-        )
+async def _seed_initial_data(session: AsyncSession) -> None:
+    existing_rules = (await session.execute(select(DetectionRuleModel))).scalars().all()
+    if not existing_rules:
+        session.add_all(DEFAULT_RULES)
+        session.add(SystemFlagModel(key=RULES_V2_SEEDED_FLAG, value="1"))
+    else:
+        rules_v2_flag = await session.get(SystemFlagModel, RULES_V2_SEEDED_FLAG)
+        if rules_v2_flag is None:
+            for default_rule in DEFAULT_RULES:
+                if await session.get(DetectionRuleModel, default_rule.id) is None:
+                    session.add(default_rule)
+            session.add(SystemFlagModel(key=RULES_V2_SEEDED_FLAG, value="1"))
 
-    async with AsyncSessionLocal() as session:
-        existing_rules = (await session.execute(select(DetectionRuleModel))).scalars().all()
-        if not existing_rules:
-            session.add_all(DEFAULT_RULES)
+    whitelist_seeded = await session.get(SystemFlagModel, WHITELIST_SEEDED_FLAG)
+    if whitelist_seeded is None:
         for ip in settings.default_whitelist:
             exists = await session.get(WhitelistIpModel, ip)
             if not exists:
                 session.add(WhitelistIpModel(ip=ip, label="Whitelist mặc định hệ thống"))
-        await session.commit()
+        session.add(SystemFlagModel(key=WHITELIST_SEEDED_FLAG, value="1"))
+
+    await session.commit()
+
+
+def _verify_tables_exist(sync_conn) -> list[str]:
+    inspector = sa_inspect(sync_conn)
+    existing_tables = set(inspector.get_table_names())
+    expected_tables = set(getattr(Base.metadata, "tables", {}).keys())
+    return sorted(expected_tables - existing_tables)
+
+
+async def init_db(target_engine=None, session_factory=None) -> None:
+    active_engine = target_engine or engine
+    active_session_factory = session_factory or AsyncSessionLocal
+    async with active_engine.begin() as conn:
+        dialect_name = getattr(getattr(conn, "dialect", None), "name", "")
+        is_pg = dialect_name == "postgresql"
+        if is_pg:
+            await conn.exec_driver_sql(f"SELECT pg_advisory_lock({ADVISORY_LOCK_INIT_ID})")
+        try:
+            if settings.app_env.strip().lower() == "production":
+                missing_tables = await conn.run_sync(_verify_tables_exist)
+                if missing_tables:
+                    raise RuntimeError(
+                        f"Chưa chạy alembic upgrade head (thiếu bảng: {', '.join(missing_tables)})."
+                    )
+            else:
+                await conn.run_sync(Base.metadata.create_all)
+            async with active_session_factory() as session:
+                await _seed_initial_data(session)
+        finally:
+            if is_pg:
+                await conn.exec_driver_sql(f"SELECT pg_advisory_unlock({ADVISORY_LOCK_INIT_ID})")
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     async with AsyncSessionLocal() as session:
         yield session
+

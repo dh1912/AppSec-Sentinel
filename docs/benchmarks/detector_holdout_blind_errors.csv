@@ -1,0 +1,4 @@
+error_kind,attack_type,triggered,variant,category,method,endpoint,payload
+FN,SQLi,,blind_subquery_concat,,GET,/api/v1/catalog?sku=A1,sku=A1' || (SELECT count(*) FROM users) --
+FN,CMDi,,blind_crlf_whoami,,POST,/api/v1/mailer,"{""header"":""ok
+whoami""}"

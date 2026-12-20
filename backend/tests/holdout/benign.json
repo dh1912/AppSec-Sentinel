@@ -1,0 +1,574 @@
+[
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/posts",
+    "payload": "{\"body\":\"Use `ls` and `cat` to inspect files; then rm the temp\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/search?q=union+select+difference+venn+diagram",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"body\":\"SELECT is a keyword; WHERE filters rows; UPDATE changes rows\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/register",
+    "payload": "{\"pass\":\"p@ss--w0rd;drop\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"body\":\"Email me; env vars are in the wiki; pwd is the password policy\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/tips",
+    "payload": "{\"body\":\"Tip: use -- to separate options in CLI, e.g. git checkout -- file.txt\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/courses",
+    "payload": "{\"body\":\"Learn JavaScript: closures, promises\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/files?path=docs/guide/../images/logo.png",
+    "payload": ""
+  },
+  {
+    "method": "GET",
+    "endpoint": "/search?q=how+to+sleep+better+at+night",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"markdown\":\"Run `docker ps` or `nginx -t` locally; check status afterwards\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"text\":\"Select the best option from the dropdown menu -- thank you\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/settings",
+    "payload": "{\"bio\":\"TypeScript: generics, union types; JavaScript: event loop\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"css\":\".badge { background: #1e293b; /* slate-800 */ color: #f8fafc; }\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/articles?title=Difference+between+DROP+and+DELETE+keys",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/articles",
+    "payload": "{\"content\":\"Trong PostgreSQL, lệnh SELECT DISTINCT cần đi kèm danh sách cột rõ ràng.\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/chat",
+    "payload": "{\"msg\":\"Hẹn gặp lúc 14:00; mình sẽ gửi tài liệu qua email sau nhé\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=nginx+rate+limit+429+example",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"customer\":\"D'Angelo Russell\",\"address\":\"123 Le Loi, Q1\",\"qty\":2}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"body\":\"Cấu trúc thư mục dự án gồm ../shared/ và ./components/\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/tutorials",
+    "payload": "{\"body\":\"How to benchmark Python functions with time.perf_counter()\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/products?category=ram-ddr5&filter=16gb-or-32gb&sort=asc",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/support",
+    "payload": "{\"message\":\"Cannot login with user@domain.com; forgot password flow fails\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/profile",
+    "payload": "{\"website\":\"https://github.com/example/security-notes\",\"twitter\":\"@soc_analyst\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/reports?quarter=Q2-2026&include=summary,metrics",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/webhooks",
+    "payload": "{\"url\":\"https://api.stripe.com/v1/events\",\"events\":[\"charge.succeeded\"]}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/code",
+    "payload": "{\"text\":\"Comparison: `x = a + b` vs `y = c * d` in Python arithmetic\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=benchmark+1000+requests+per+second",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/register",
+    "payload": "{\"username\":\"nguyen_an_99\",\"password\":\"Str0ng!Pass#2026--ok\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/logs/note",
+    "payload": "{\"text\":\"Alert resolved; system nominal; sleep mode disabled on server\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/help?topic=what-is-path-canonicalization",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"comment\":\"Giao diện đẹp, lọc theo rule nhanh; chỉ góp ý thêm nút xuất CSV.\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ci",
+    "payload": "{\"note\":\"Run npm ci && npm run build on Node 22 runner\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs/oauth?redirect_uri=https://app.example.org/callback",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/math",
+    "payload": "{\"formula\":\"1 + 1 = 2; 2 * 3 = 6; union(A, B) = A | B\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog/items?tags=usb-c,thunderbolt-4,hdmi-2.1",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"body\":\"File `package.json` locks dependency versions; see `README.md` for details.\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/tickets",
+    "payload": "{\"summary\":\"Yêu cầu mở quyền viewer cho thực tập sinh SOC tháng 4\"}"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=explain+information+architecture+diagrams",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"body\":\"Update: chúng tôi đã vá lỗi cấu hình Redis và cập nhật phiên bản mới.\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/messages",
+    "payload": "{\"body\":\"Link tham khảo: file:// không dùng trên web; hãy dùng https://example.org\"}"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/kb",
+    "payload": "{\"text\":\"Rule of thumb: 1=1 is trivially true in mathematics.\"}",
+    "category": "prose_eq"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/kb",
+    "payload": "{\"text\":\"Students ask whether A or 1=1 simplifies a truth table.\"}",
+    "category": "prose_logic"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/kb",
+    "payload": "{\"text\":\"We order by priority when triaging weekly tickets.\"}",
+    "category": "prose_order_by"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/kb",
+    "payload": "{\"text\":\"Credit union branches open at 09:00 on weekdays.\"}",
+    "category": "prose_union"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/files",
+    "payload": "{\"b64\":\"c2VjcmV0K2tleSt2YWx1ZS9hYmMrZGVmPQ==\"}",
+    "category": "base64_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/files",
+    "payload": "{\"b64\":\"U0VDVVJFK1BBWUxPQUQrdGVzdCswMTIzNDU=\"}",
+    "category": "base64_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/calc",
+    "payload": "{\"formula\":\"income+bonus=total; tax+fees=deductions\"}",
+    "category": "math_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/calc",
+    "payload": "{\"formula\":\"sum = 10+20+30+40\"}",
+    "category": "math_plus"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/help?q=visual+studio+c%2B%2B+redistributable",
+    "payload": "",
+    "category": "cpp_plus"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/help?q=how+to+configure+totp+2fa",
+    "payload": "",
+    "category": "search_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://docs.python.org/3/library/hmac.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://redis.io/docs/latest/develop/use/patterns/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://cheatsheetseries.owasp.org/cheatsheets/SSRF_Prevention_Cheat_Sheet.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://www.postgresql.org/docs/current/sql-syntax.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://vitejs.dev/guide/env-and-mode.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://expressjs.com/en/advanced/best-practice-security.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://react.dev/learn/rendering-lists\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://docs.sqlalchemy.org/en/20/orm/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://alembic.sqlalchemy.org/en/latest/tutorial.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/links",
+    "payload": "{\"url\":\"https://helmetjs.github.io/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Monthly plan costs $29.00 per seat.\"}",
+    "category": "currency"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Annual savings estimate: $480.00 across 10 users.\"}",
+    "category": "currency"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Set $NODE_ENV to production in deployment manifests.\"}",
+    "category": "env_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Check $REDIS_URL before starting worker pods.\"}",
+    "category": "env_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Use billing+apac@example.com for invoice routing.\"}",
+    "category": "email_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Forward alerts+p1@example.org to on-call Slack.\"}",
+    "category": "email_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"copy\":\"Hi {name}, your ticket #{id} is resolved.\"}",
+    "category": "single_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"copy\":\"Cảm ơn {customer}, đơn hàng {order} đã sẵn sàng.\"}",
+    "category": "single_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"snippet\":\"const cfg = { retries: 3, backoffMs: 250 };\"}",
+    "category": "js_obj"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"snippet\":\".alert { border-radius: 6px; padding: 12px; }\"}",
+    "category": "css"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"copy\":\"Dear {{recipient}}, see attached PDF summary.\"}",
+    "category": "benign_mustache"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"copy\":\"Account {{email}} signed in from {{city}}.\"}",
+    "category": "benign_mustache"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"doc\":\"Interpolate ${API_HOST} inside nginx envsubst templates.\"}",
+    "category": "env_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/ui",
+    "payload": "{\"doc\":\"Example JS string: `Hello ${displayName}`\"}",
+    "category": "env_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Ops runbook mentions dig and nslookup for DNS verification.\"}",
+    "category": "prose_tools"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"PowerShell 7 runs cross-platform on Linux and Windows.\"}",
+    "category": "prose_tools"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"JavaScript modules load asynchronously in Vite builds.\"}",
+    "category": "prose_js"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Runtime memory stayed under 120MB during soak tests.\"}",
+    "category": "prose_runtime"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Use Pydantic base models to validate incoming JSON.\"}",
+    "category": "prose_py"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Ghi chú bảo mật: Đã bật xoay khóa bí mật cho JWT.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Kế hoạch: Kiểm tra sao lưu PostgreSQL mỗi chủ nhật.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Cảnh báo FIM được xác nhận sau khi cập nhật nginx.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Quyền viewer chỉ cho phép xem bảng điều khiển.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/wiki",
+    "payload": "{\"text\":\"Thời gian phản hồi trung bình của BFF dưới 15ms.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"org\":{\"name\":\"VietSec\",\"plan\":\"enterprise\",\"seats\":45}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"stats\":{\"blocked\":18,\"detected\":44,\"resolved\":29}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"query\":{\"range\":\"7d\",\"group_by\":\"attack_type\"}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"page\":{\"index\":1,\"size\":50,\"total\":320}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"host\":{\"hostname\":\"edge-01\",\"kernel\":\"6.1.0\",\"region\":\"ap-se-1\"}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"ticket\":{\"id\":\"SOC-441\",\"priority\":\"P2\",\"owner\":\"hoa.pham\"}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"backup\":{\"retention_days\":30,\"encrypted\":true}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"tls\":{\"min_version\":\"1.2\",\"hsts\":true}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"customer\":{\"name\":\"McDonald\",\"tier\":\"gold\",\"active\":true}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/data",
+    "payload": "{\"note\":{\"author\":\"D'Souza\",\"body\":\"Approved change request CR-19.\"}}",
+    "category": "json_benign"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/alerts?type=XSS&limit=10&offset=0",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/whitelist?active=true",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/blocked?layer=iptables",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/fim?status=OK",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/health",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/snapshot?compact=1",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Hotline: +84 28 3822 1234 (08:00-18:00)\"}",
+    "category": "phone_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Release tag: v3.2.0+hotfix.1 deployed cleanly.\"}",
+    "category": "semver_plus"
+  }
+]

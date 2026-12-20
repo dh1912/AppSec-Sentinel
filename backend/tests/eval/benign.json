@@ -1,0 +1,2306 @@
+[
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Please select a seat near the window for the morning flight.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Please+select+a+seat+near+the+window+for+the+morning+flight.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"We need to update our contact information before Friday.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=We+need+to+update+our+contact+information+before+Friday.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Let us delete old draft slides after the design review.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Let+us+delete+old+draft+slides+after+the+design+review.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Could you drop by my desk around 3pm to discuss the roadmap?\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Could+you+drop+by+my+desk+around+3pm+to+discuss+the+roadmap%3F",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"The union representative asked to select two delegates.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=The+union+representative+asked+to+select+two+delegates.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Customers can select from three billing plans or union benefits.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Customers+can+select+from+three+billing+plans+or+union+benefits.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"How to sleep eight hours every night without waking up early.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=How+to+sleep+eight+hours+every+night+without+waking+up+early.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Insert the SIM card carefully until you hear a soft click.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Insert+the+SIM+card+carefully+until+you+hear+a+soft+click.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Create a new project board and join our weekly standup.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Create+a+new+project+board+and+join+our+weekly+standup.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"The benchmark report compares latency across four regions.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=The+benchmark+report+compares+latency+across+four+regions.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Where should we store the archived quarterly invoices?\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Where+should+we+store+the+archived+quarterly+invoices%3F",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"And finally, or alternatively, pick the blue theme option.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=And+finally%2C+or+alternatively%2C+pick+the+blue+theme+option.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Do not drop your laptop; use a padded travel sleeve.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Do+not+drop+your+laptop%3B+use+a+padded+travel+sleeve.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Order history shows items purchased between January and March.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Order+history+shows+items+purchased+between+January+and+March.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"This table summarizes Q3 revenue growth and operating margin.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=This+table+summarizes+Q3+revenue+growth+and+operating+margin.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Our database course explains SELECT, WHERE, and GROUP BY concepts.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Our+database+course+explains+SELECT%2C+WHERE%2C+and+GROUP+BY+concepts.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Review the difference between UNION and UNION ALL in documentation.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Review+the+difference+between+UNION+and+UNION+ALL+in+documentation.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Please select a valid country code from the dropdown menu.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Please+select+a+valid+country+code+from+the+dropdown+menu.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"The athlete set a personal benchmark during spring training.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=The+athlete+set+a+personal+benchmark+during+spring+training.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Employees must update their emergency contact details annually.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Employees+must+update+their+emergency+contact+details+annually.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Drop off the signed paperwork at reception before noon.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Drop+off+the+signed+paperwork+at+reception+before+noon.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Select your preferred language: English, Vietnamese, or Japanese.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Select+your+preferred+language%3A+English%2C+Vietnamese%2C+or+Japanese.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"The executive summary highlights key risks -- and mitigations.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=The+executive+summary+highlights+key+risks+--+and+mitigations.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"We want to benchmark our React app render time with Profiler.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=We+want+to+benchmark+our+React+app+render+time+with+Profiler.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Unionized workers negotiated better healthcare coverage.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Unionized+workers+negotiated+better+healthcare+coverage.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"My toddler refuses to sleep before 9pm most evenings.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=My+toddler+refuses+to+sleep+before+9pm+most+evenings.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Please insert a bookmark on page forty-two of the manual.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Please+insert+a+bookmark+on+page+forty-two+of+the+manual.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Delete duplicate photos from your cloud backup folder.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Delete+duplicate+photos+from+your+cloud+backup+folder.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Update the release checklist after QA approves build 142.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Update+the+release+checklist+after+QA+approves+build+142.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\": \"Select the invoice format (PDF or CSV) and click download.\"}",
+    "category": "prose_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=Select+the+invoice+format+%28PDF+or+CSV%29+and+click+download.",
+    "payload": "",
+    "category": "search_sql_keywords"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=/docs/getting-started/install.md",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: /docs/getting-started/install.md\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=/assets/images/hero-banner.png",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: /assets/images/hero-banner.png\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=/downloads/release-notes-v2.1.pdf",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: /downloads/release-notes-v2.1.pdf\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=/projects/appsec/src/components/Header.tsx",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: /projects/appsec/src/components/Header.tsx\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=/guides/security/../faq/index.html",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: /guides/security/../faq/index.html\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/docs?file=../shared/constants.ts",
+    "payload": "",
+    "category": "valid_path"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"note\": \"Reference path: ../shared/constants.ts\"}",
+    "category": "valid_path_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://github.com/org/repo/pull/42\", \"title\": \"Bookmark 6\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fgithub.com%2Forg%2Frepo%2Fpull%2F42",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://docs.python.org/3/library/asyncio.html\", \"title\": \"Bookmark 7\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fdocs.python.org%2F3%2Flibrary%2Fasyncio.html",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://api.example.com/v2/invoices?status=paid&limit=20\", \"title\": \"Bookmark 8\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fapi.example.com%2Fv2%2Finvoices%3Fstatus%3Dpaid%26limit%3D20",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://example.org/blog/how-to-harden-nginx\", \"title\": \"Bookmark 9\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fexample.org%2Fblog%2Fhow-to-harden-nginx",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://cdn.example.net/static/app.bundle.js\", \"title\": \"Bookmark 10\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fcdn.example.net%2Fstatic%2Fapp.bundle.js",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://app.example.com/oauth/callback?state=xyz123\", \"title\": \"Bookmark 11\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fapp.example.com%2Foauth%2Fcallback%3Fstate%3Dxyz123",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://status.example.io/incidents/2026-12\", \"title\": \"Bookmark 12\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fstatus.example.io%2Fincidents%2F2026-12",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://developer.mozilla.org/en-US/docs/Web/HTTP\", \"title\": \"Bookmark 13\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fdeveloper.mozilla.org%2Fen-US%2Fdocs%2FWeb%2FHTTP",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://www.postgresql.org/docs/16/sql-select.html\", \"title\": \"Bookmark 14\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fwww.postgresql.org%2Fdocs%2F16%2Fsql-select.html",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://redis.io/docs/latest/commands/set/\", \"title\": \"Bookmark 15\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fredis.io%2Fdocs%2Flatest%2Fcommands%2Fset%2F",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://fastapi.tiangolo.com/tutorial/security/\", \"title\": \"Bookmark 16\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Ffastapi.tiangolo.com%2Ftutorial%2Fsecurity%2F",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://react.dev/reference/react/useState\", \"title\": \"Bookmark 17\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Freact.dev%2Freference%2Freact%2FuseState",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://tailwindcss.com/docs/utility-first\", \"title\": \"Bookmark 18\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Ftailwindcss.com%2Fdocs%2Futility-first",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\": \"https://cheatsheetseries.owasp.org/index.html\", \"title\": \"Bookmark 19\"}",
+    "category": "valid_url"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/preview?ref=https%3A%2F%2Fcheatsheetseries.owasp.org%2Findex.html",
+    "payload": "",
+    "category": "valid_url_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \".btn { color: #fff; /* primary blue */ background: #2563eb; }\", \"id\": 0}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \".btn { color: #fff; /* primary blue */ background: #2563eb; }\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"const total = items.reduce((acc, x) => acc + x.price, 0);\", \"id\": 1}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"const total = items.reduce((acc, x) => acc + x.price, 0);\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"def compute_avg(xs): return sum(xs) / len(xs) if xs else 0.0\", \"id\": 2}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"def compute_avg(xs): return sum(xs) / len(xs) if xs else 0.0\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Run `npm ci && npm run build` inside the frontend directory.\", \"id\": 3}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Run `npm ci && npm run build` inside the frontend directory.\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Use `git checkout -- README.md` to discard local changes.\", \"id\": 4}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Use `git checkout -- README.md` to discard local changes.\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Check status with `docker ps` and view logs via `docker logs api`.\", \"id\": 5}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Check status with `docker ps` and view logs via `docker logs api`.\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"PostgreSQL tip: always parameterize queries using $1, $2 placeholders.\", \"id\": 6}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"PostgreSQL tip: always parameterize queries using $1, $2 placeholders.\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Math formula: (a + b) = c; if a = 2 and b = 3 then c = 5.\", \"id\": 7}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Math formula: (a + b) = c; if a = 2 and b = 3 then c = 5.\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"TypeScript supports union types: type Id = string | number;\", \"id\": 8}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"TypeScript supports union types: type Id = string | number;\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Compare `x == y` vs `x === y` when writing JavaScript checks.\", \"id\": 9}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Compare `x == y` vs `x === y` when writing JavaScript checks.\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Email me at alice@example.com; backup contact is bob@example.org.\", \"id\": 10}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Email me at alice@example.com; backup contact is bob@example.org.\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Configuration uses env vars; pwd policy requires 12+ characters.\", \"id\": 11}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Configuration uses env vars; pwd policy requires 12+ characters.\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Note: file:// links are disabled in modern web apps; prefer https://.\", \"id\": 12}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Note: file:// links are disabled in modern web apps; prefer https://.\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"JSON payload example: {\\\"name\\\":\\\"widget\\\",\\\"price\\\":19.99,\\\"active\\\":true}\", \"id\": 13}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"JSON payload example: {\\\"name\\\":\\\"widget\\\",\\\"price\\\":19.99,\\\"active\\\":true}\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"CLI flags: --verbose --timeout=30 --output=report.csv\", \"id\": 14}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"CLI flags: --verbose --timeout=30 --output=report.csv\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Learn JavaScript: closures, async/await, and event delegation.\", \"id\": 15}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Learn JavaScript: closures, async/await, and event delegation.\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Set theory: union(A, B) = A | B; intersection(A, B) = A & B.\", \"id\": 16}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Set theory: union(A, B) = A | B; intersection(A, B) = A & B.\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Regex note: match digits with [0-9]+; avoid catastrophic backtracking.\", \"id\": 17}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Regex note: match digits with [0-9]+; avoid catastrophic backtracking.\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"CSS grid: /* 2-column layout */ grid-template-columns: 1fr 1fr;\", \"id\": 18}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"CSS grid: /* 2-column layout */ grid-template-columns: 1fr 1fr;\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Python typing: dict[str, int | None] is valid in Python 3.11+.\", \"id\": 19}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Python typing: dict[str, int | None] is valid in Python 3.11+.\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Vietnamese note: H\\u00e3y ch\\u1ecdn s\\u1ea3n ph\\u1ea9m ph\\u00f9 h\\u1ee3p; sau \\u0111\\u00f3 nh\\u1ea5n thanh to\\u00e1n.\", \"id\": 20}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Vietnamese note: H\\u00e3y ch\\u1ecdn s\\u1ea3n ph\\u1ea9m ph\\u00f9 h\\u1ee3p; sau \\u0111\\u00f3 nh\\u1ea5n thanh to\\u00e1n.\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Customer feedback: Giao di\\u1ec7n r\\u1ea5t r\\u00f5 r\\u00e0ng -- t\\u1ea3i trang nhanh v\\u00e0 m\\u01b0\\u1ee3t.\", \"id\": 21}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Customer feedback: Giao di\\u1ec7n r\\u1ea5t r\\u00f5 r\\u00e0ng -- t\\u1ea3i trang nhanh v\\u00e0 m\\u01b0\\u1ee3t.\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Order note: Customer name O'Brien, deliver to 45 Tran Hung Dao.\", \"id\": 22}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Order note: Customer name O'Brien, deliver to 45 Tran Hung Dao.\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Ticket: User D'Angelo cannot reset password; please inspect SMTP logs.\", \"id\": 23}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Ticket: User D'Angelo cannot reset password; please inspect SMTP logs.\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Shipping: Drop package at gate B; call recipient on arrival.\", \"id\": 24}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Shipping: Drop package at gate B; call recipient on arrival.\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Schedule: Meeting at 10:00; review Q4 KPIs; finalize hiring budget.\", \"id\": 25}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Schedule: Meeting at 10:00; review Q4 KPIs; finalize hiring budget.\", \"rating\": 1}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Product spec: DDR5 32GB or 64GB RAM, PCIe 4.0 NVMe SSD, Wi-Fi 6E.\", \"id\": 26}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Product spec: DDR5 32GB or 64GB RAM, PCIe 4.0 NVMe SSD, Wi-Fi 6E.\", \"rating\": 2}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Password test hint: Str0ng!Pass#2026--ok passes complexity rules.\", \"id\": 27}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Password test hint: Str0ng!Pass#2026--ok passes complexity rules.\", \"rating\": 3}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Release note: Upgraded Node to 22 and patched Redis ACL config.\", \"id\": 28}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Release note: Upgraded Node to 22 and patched Redis ACL config.\", \"rating\": 4}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/snippets",
+    "payload": "{\"text\": \"Audit memo: Verified RBAC roles (viewer, analyst, admin) on staging.\", \"id\": 29}",
+    "category": "code_or_note"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/feedback",
+    "payload": "{\"message\": \"Audit memo: Verified RBAC roles (viewer, analyst, admin) on staging.\", \"rating\": 5}",
+    "category": "feedback_text"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1000\", \"customer\": \"Customer 0\", \"email\": \"user0@example.com\", \"qty\": 1, \"price\": 9.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1001\", \"customer\": \"Customer 1\", \"email\": \"user1@example.com\", \"qty\": 2, \"price\": 11.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1002\", \"customer\": \"Customer 2\", \"email\": \"user2@example.com\", \"qty\": 3, \"price\": 12.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1003\", \"customer\": \"Customer 3\", \"email\": \"user3@example.com\", \"qty\": 4, \"price\": 13.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1004\", \"customer\": \"Customer 4\", \"email\": \"user4@example.com\", \"qty\": 5, \"price\": 14.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1005\", \"customer\": \"Customer 5\", \"email\": \"user5@example.com\", \"qty\": 6, \"price\": 16.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1006\", \"customer\": \"Customer 6\", \"email\": \"user6@example.com\", \"qty\": 7, \"price\": 17.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1007\", \"customer\": \"Customer 7\", \"email\": \"user7@example.com\", \"qty\": 1, \"price\": 18.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1008\", \"customer\": \"Customer 8\", \"email\": \"user8@example.com\", \"qty\": 2, \"price\": 19.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1009\", \"customer\": \"Customer 9\", \"email\": \"user9@example.com\", \"qty\": 3, \"price\": 21.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1010\", \"customer\": \"Customer 10\", \"email\": \"user10@example.com\", \"qty\": 4, \"price\": 22.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1011\", \"customer\": \"Customer 11\", \"email\": \"user11@example.com\", \"qty\": 5, \"price\": 23.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1012\", \"customer\": \"Customer 12\", \"email\": \"user12@example.com\", \"qty\": 6, \"price\": 24.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1013\", \"customer\": \"Customer 13\", \"email\": \"user13@example.com\", \"qty\": 7, \"price\": 26.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1014\", \"customer\": \"Customer 14\", \"email\": \"user14@example.com\", \"qty\": 1, \"price\": 27.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1015\", \"customer\": \"Customer 15\", \"email\": \"user15@example.com\", \"qty\": 2, \"price\": 28.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1016\", \"customer\": \"Customer 16\", \"email\": \"user16@example.com\", \"qty\": 3, \"price\": 29.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1017\", \"customer\": \"Customer 17\", \"email\": \"user17@example.com\", \"qty\": 4, \"price\": 31.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1018\", \"customer\": \"Customer 18\", \"email\": \"user18@example.com\", \"qty\": 5, \"price\": 32.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1019\", \"customer\": \"Customer 19\", \"email\": \"user19@example.com\", \"qty\": 6, \"price\": 33.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1020\", \"customer\": \"Customer 20\", \"email\": \"user20@example.com\", \"qty\": 7, \"price\": 34.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1021\", \"customer\": \"Customer 21\", \"email\": \"user21@example.com\", \"qty\": 1, \"price\": 36.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1022\", \"customer\": \"Customer 22\", \"email\": \"user22@example.com\", \"qty\": 2, \"price\": 37.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1023\", \"customer\": \"Customer 23\", \"email\": \"user23@example.com\", \"qty\": 3, \"price\": 38.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1024\", \"customer\": \"Customer 24\", \"email\": \"user24@example.com\", \"qty\": 4, \"price\": 39.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1025\", \"customer\": \"Customer 25\", \"email\": \"user25@example.com\", \"qty\": 5, \"price\": 41.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1026\", \"customer\": \"Customer 26\", \"email\": \"user26@example.com\", \"qty\": 6, \"price\": 42.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1027\", \"customer\": \"Customer 27\", \"email\": \"user27@example.com\", \"qty\": 7, \"price\": 43.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1028\", \"customer\": \"Customer 28\", \"email\": \"user28@example.com\", \"qty\": 1, \"price\": 44.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1029\", \"customer\": \"Customer 29\", \"email\": \"user29@example.com\", \"qty\": 2, \"price\": 46.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1030\", \"customer\": \"Customer 30\", \"email\": \"user30@example.com\", \"qty\": 3, \"price\": 47.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1031\", \"customer\": \"Customer 31\", \"email\": \"user31@example.com\", \"qty\": 4, \"price\": 48.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1032\", \"customer\": \"Customer 32\", \"email\": \"user32@example.com\", \"qty\": 5, \"price\": 49.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1033\", \"customer\": \"Customer 33\", \"email\": \"user33@example.com\", \"qty\": 6, \"price\": 51.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1034\", \"customer\": \"Customer 34\", \"email\": \"user34@example.com\", \"qty\": 7, \"price\": 52.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1035\", \"customer\": \"Customer 35\", \"email\": \"user35@example.com\", \"qty\": 1, \"price\": 53.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1036\", \"customer\": \"Customer 36\", \"email\": \"user36@example.com\", \"qty\": 2, \"price\": 54.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1037\", \"customer\": \"Customer 37\", \"email\": \"user37@example.com\", \"qty\": 3, \"price\": 56.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1038\", \"customer\": \"Customer 38\", \"email\": \"user38@example.com\", \"qty\": 4, \"price\": 57.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1039\", \"customer\": \"Customer 39\", \"email\": \"user39@example.com\", \"qty\": 5, \"price\": 58.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1040\", \"customer\": \"Customer 40\", \"email\": \"user40@example.com\", \"qty\": 6, \"price\": 59.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1041\", \"customer\": \"Customer 41\", \"email\": \"user41@example.com\", \"qty\": 7, \"price\": 61.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1042\", \"customer\": \"Customer 42\", \"email\": \"user42@example.com\", \"qty\": 1, \"price\": 62.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1043\", \"customer\": \"Customer 43\", \"email\": \"user43@example.com\", \"qty\": 2, \"price\": 63.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1044\", \"customer\": \"Customer 44\", \"email\": \"user44@example.com\", \"qty\": 3, \"price\": 64.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1045\", \"customer\": \"Customer 45\", \"email\": \"user45@example.com\", \"qty\": 4, \"price\": 66.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1046\", \"customer\": \"Customer 46\", \"email\": \"user46@example.com\", \"qty\": 5, \"price\": 67.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1047\", \"customer\": \"Customer 47\", \"email\": \"user47@example.com\", \"qty\": 6, \"price\": 68.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1048\", \"customer\": \"Customer 48\", \"email\": \"user48@example.com\", \"qty\": 7, \"price\": 69.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1049\", \"customer\": \"Customer 49\", \"email\": \"user49@example.com\", \"qty\": 1, \"price\": 71.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1050\", \"customer\": \"Customer 50\", \"email\": \"user50@example.com\", \"qty\": 2, \"price\": 72.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1051\", \"customer\": \"Customer 51\", \"email\": \"user51@example.com\", \"qty\": 3, \"price\": 73.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1052\", \"customer\": \"Customer 52\", \"email\": \"user52@example.com\", \"qty\": 4, \"price\": 74.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1053\", \"customer\": \"Customer 53\", \"email\": \"user53@example.com\", \"qty\": 5, \"price\": 76.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1054\", \"customer\": \"Customer 54\", \"email\": \"user54@example.com\", \"qty\": 6, \"price\": 77.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1055\", \"customer\": \"Customer 55\", \"email\": \"user55@example.com\", \"qty\": 7, \"price\": 78.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1056\", \"customer\": \"Customer 56\", \"email\": \"user56@example.com\", \"qty\": 1, \"price\": 79.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1057\", \"customer\": \"Customer 57\", \"email\": \"user57@example.com\", \"qty\": 2, \"price\": 81.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1058\", \"customer\": \"Customer 58\", \"email\": \"user58@example.com\", \"qty\": 3, \"price\": 82.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1059\", \"customer\": \"Customer 59\", \"email\": \"user59@example.com\", \"qty\": 4, \"price\": 83.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1060\", \"customer\": \"Customer 60\", \"email\": \"user60@example.com\", \"qty\": 5, \"price\": 84.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1061\", \"customer\": \"Customer 61\", \"email\": \"user61@example.com\", \"qty\": 6, \"price\": 86.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1062\", \"customer\": \"Customer 62\", \"email\": \"user62@example.com\", \"qty\": 7, \"price\": 87.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1063\", \"customer\": \"Customer 63\", \"email\": \"user63@example.com\", \"qty\": 1, \"price\": 88.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1064\", \"customer\": \"Customer 64\", \"email\": \"user64@example.com\", \"qty\": 2, \"price\": 89.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1065\", \"customer\": \"Customer 65\", \"email\": \"user65@example.com\", \"qty\": 3, \"price\": 91.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1066\", \"customer\": \"Customer 66\", \"email\": \"user66@example.com\", \"qty\": 4, \"price\": 92.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1067\", \"customer\": \"Customer 67\", \"email\": \"user67@example.com\", \"qty\": 5, \"price\": 93.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1068\", \"customer\": \"Customer 68\", \"email\": \"user68@example.com\", \"qty\": 6, \"price\": 94.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1069\", \"customer\": \"Customer 69\", \"email\": \"user69@example.com\", \"qty\": 7, \"price\": 96.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1070\", \"customer\": \"Customer 70\", \"email\": \"user70@example.com\", \"qty\": 1, \"price\": 97.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1071\", \"customer\": \"Customer 71\", \"email\": \"user71@example.com\", \"qty\": 2, \"price\": 98.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1072\", \"customer\": \"Customer 72\", \"email\": \"user72@example.com\", \"qty\": 3, \"price\": 99.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1073\", \"customer\": \"Customer 73\", \"email\": \"user73@example.com\", \"qty\": 4, \"price\": 101.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1074\", \"customer\": \"Customer 74\", \"email\": \"user74@example.com\", \"qty\": 5, \"price\": 102.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1075\", \"customer\": \"Customer 75\", \"email\": \"user75@example.com\", \"qty\": 6, \"price\": 103.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1076\", \"customer\": \"Customer 76\", \"email\": \"user76@example.com\", \"qty\": 7, \"price\": 104.99, \"note\": \"Standard delivery batch 0, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1077\", \"customer\": \"Customer 77\", \"email\": \"user77@example.com\", \"qty\": 1, \"price\": 106.24, \"note\": \"Standard delivery batch 1, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1078\", \"customer\": \"Customer 78\", \"email\": \"user78@example.com\", \"qty\": 2, \"price\": 107.49, \"note\": \"Standard delivery batch 2, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/orders",
+    "payload": "{\"order_id\": \"ORD-1079\", \"customer\": \"Customer 79\", \"email\": \"user79@example.com\", \"qty\": 3, \"price\": 108.74, \"note\": \"Standard delivery batch 3, no special handling.\"}",
+    "category": "rest_json"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=1&limit=20&sort=asc&tag=item-0",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=2&limit=20&sort=desc&tag=item-1",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=3&limit=20&sort=newest&tag=item-2",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=4&limit=20&sort=popular&tag=item-3",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=5&limit=20&sort=asc&tag=item-4",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=6&limit=20&sort=desc&tag=item-5",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=7&limit=20&sort=newest&tag=item-6",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=8&limit=20&sort=popular&tag=item-7",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=9&limit=20&sort=asc&tag=item-8",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=10&limit=20&sort=desc&tag=item-9",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=11&limit=20&sort=newest&tag=item-10",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=12&limit=20&sort=popular&tag=item-11",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=13&limit=20&sort=asc&tag=item-12",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=14&limit=20&sort=desc&tag=item-13",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=15&limit=20&sort=newest&tag=item-14",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=16&limit=20&sort=popular&tag=item-15",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=17&limit=20&sort=asc&tag=item-16",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=18&limit=20&sort=desc&tag=item-17",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=19&limit=20&sort=newest&tag=item-18",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=20&limit=20&sort=popular&tag=item-19",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=21&limit=20&sort=asc&tag=item-20",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=22&limit=20&sort=desc&tag=item-21",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=23&limit=20&sort=newest&tag=item-22",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=24&limit=20&sort=popular&tag=item-23",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=25&limit=20&sort=asc&tag=item-24",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=26&limit=20&sort=desc&tag=item-25",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=27&limit=20&sort=newest&tag=item-26",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=28&limit=20&sort=popular&tag=item-27",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=29&limit=20&sort=asc&tag=item-28",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=30&limit=20&sort=desc&tag=item-29",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=31&limit=20&sort=newest&tag=item-30",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=32&limit=20&sort=popular&tag=item-31",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=33&limit=20&sort=asc&tag=item-32",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=34&limit=20&sort=desc&tag=item-33",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=35&limit=20&sort=newest&tag=item-34",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=36&limit=20&sort=popular&tag=item-35",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=37&limit=20&sort=asc&tag=item-36",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=38&limit=20&sort=desc&tag=item-37",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=39&limit=20&sort=newest&tag=item-38",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=40&limit=20&sort=popular&tag=item-39",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=41&limit=20&sort=asc&tag=item-40",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=42&limit=20&sort=desc&tag=item-41",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=43&limit=20&sort=newest&tag=item-42",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=44&limit=20&sort=popular&tag=item-43",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=45&limit=20&sort=asc&tag=item-44",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=46&limit=20&sort=desc&tag=item-45",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=47&limit=20&sort=newest&tag=item-46",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=48&limit=20&sort=popular&tag=item-47",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=49&limit=20&sort=asc&tag=item-48",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=50&limit=20&sort=desc&tag=item-49",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=51&limit=20&sort=newest&tag=item-50",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=52&limit=20&sort=popular&tag=item-51",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=53&limit=20&sort=asc&tag=item-52",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=54&limit=20&sort=desc&tag=item-53",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=55&limit=20&sort=newest&tag=item-54",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=56&limit=20&sort=popular&tag=item-55",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=57&limit=20&sort=asc&tag=item-56",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=58&limit=20&sort=desc&tag=item-57",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=59&limit=20&sort=newest&tag=item-58",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=60&limit=20&sort=popular&tag=item-59",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=61&limit=20&sort=asc&tag=item-60",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=62&limit=20&sort=desc&tag=item-61",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=63&limit=20&sort=newest&tag=item-62",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=64&limit=20&sort=popular&tag=item-63",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=65&limit=20&sort=asc&tag=item-64",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=66&limit=20&sort=desc&tag=item-65",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=67&limit=20&sort=newest&tag=item-66",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=68&limit=20&sort=popular&tag=item-67",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=69&limit=20&sort=asc&tag=item-68",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=70&limit=20&sort=desc&tag=item-69",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=71&limit=20&sort=newest&tag=item-70",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=72&limit=20&sort=popular&tag=item-71",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=73&limit=20&sort=asc&tag=item-72",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=74&limit=20&sort=desc&tag=item-73",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=75&limit=20&sort=newest&tag=item-74",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=electronics&page=76&limit=20&sort=popular&tag=item-75",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=books&page=77&limit=20&sort=asc&tag=item-76",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=home&page=78&limit=20&sort=desc&tag=item-77",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=sports&page=79&limit=20&sort=newest&tag=item-78",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/catalog?category=office&page=80&limit=20&sort=popular&tag=item-79",
+    "payload": "",
+    "category": "rest_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"note\":\"Math rule: if 1=1 holds, the identity is reflexive.\"}",
+    "category": "prose_math_eq"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"note\":\"Boolean logic: A or 1=1 always evaluates to true in class notes.\"}",
+    "category": "prose_logic"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"note\":\"Always order by created date in the weekly digest.\"}",
+    "category": "prose_order_by"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/docs",
+    "payload": "{\"note\":\"Customers can request a union or standard membership plan.\"}",
+    "category": "prose_union"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/uploads",
+    "payload": "{\"token\":\"YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo+abc+def==\"}",
+    "category": "base64_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/uploads",
+    "payload": "{\"sig\":\"MIIB+wYJKoZIhvcNAQcCoIIB7DCCAdgCAQEx+Q==\"}",
+    "category": "base64_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/math",
+    "payload": "{\"expr\":\"a+b=c and x+y=z for positive integers\"}",
+    "category": "math_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/math",
+    "payload": "{\"expr\":\"(2+3)*4 = 20 and 10+5 = 15\"}",
+    "category": "math_plus"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=c%2B%2B+templates+guide",
+    "category": "cpp_plus_encoded",
+    "payload": ""
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/search?q=a+b+c+tutorial",
+    "category": "search_plus_spaces",
+    "payload": ""
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://docs.mongodb.com/manual/reference/operator/query/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://jinja.palletsprojects.com/en/3.1.x/templates/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://nginx.org/en/docs/http/ngx_http_limit_req_module.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://fastapi.tiangolo.com/advanced/websockets/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://developer.mozilla.org/en-US/docs/Web/API/EventSource\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://github.com/OWASP/CheatSheetSeries\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://en.wikipedia.org/wiki/Server-side_request_forgery\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://www.rfc-editor.org/rfc/rfc9110.html\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://nodejs.org/api/crypto.html#cryptohkdfsync\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/bookmarks",
+    "payload": "{\"url\":\"https://docs.docker.com/engine/security/rootless/\"}",
+    "category": "normal_url"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Price total: $19.99 USD; discount: $5.00 USD\"}",
+    "category": "dollar_currency"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Invoice budget is $1,250.00 for Q1 cloud hosting.\"}",
+    "category": "dollar_currency"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Use $HOME/.config for local CLI settings.\"}",
+    "category": "env_var_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Shell variable $PATH lists binary directories.\"}",
+    "category": "env_var_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Email format: alice+tag@example.com works with Gmail.\"}",
+    "category": "email_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Contact support+vip@example.org for SLA questions.\"}",
+    "category": "email_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"greeting\":\"Hello {name}, welcome to AppSec Sentinel!\"}",
+    "category": "single_brace_template"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"greeting\":\"Xin chào {user}, bạn có {count} thông báo mới.\"}",
+    "category": "single_brace_template"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"react\":\"const card = { title: 'SOC', count: 42 };\"}",
+    "category": "js_object_literal"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"css\":\".panel { display: grid; gap: 1rem; }\"}",
+    "category": "css_literal"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"mustache\":\"Hello {{user_name}}, your report is ready.\"}",
+    "category": "benign_mustache"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"mustache\":\"Welcome {{first_name}} {{last_name}}!\"}",
+    "category": "benign_mustache"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"docs\":\"Use ${APP_PORT} in docker-compose environment blocks.\"}",
+    "category": "benign_env_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/templates",
+    "payload": "{\"docs\":\"In JS template strings use `${greeting}` to interpolate.\"}",
+    "category": "benign_env_brace"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"DNS checks use nslookup or dig during troubleshooting.\"}",
+    "category": "prose_dns_tools"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Windows admins often run PowerShell scripts for audits.\"}",
+    "category": "prose_powershell"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"We discussed JavaScript closures and async promises.\"}",
+    "category": "prose_javascript"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Remember to check the runtime logs after deploying v2.4.\"}",
+    "category": "prose_runtime"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Our class covers Python object hierarchies and methods.\"}",
+    "category": "prose_python"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Vietnamese report: Hệ thống hoạt động ổn định trong 24 giờ qua.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Báo cáo tuần: Số lượng cảnh báo Critical giảm 35%.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Hướng dẫn: Thêm địa chỉ IP nội bộ vào danh sách tin cậy.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Đội ngũ đã kiểm thử quy tắc tường lửa trên môi trường staging.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/comments",
+    "payload": "{\"comment\":\"Tài liệu API cập nhật tham số phân trang page và limit.\"}",
+    "category": "vi_prose"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"user\":{\"name\":\"Minh\",\"roles\":[\"viewer\"],\"prefs\":{\"theme\":\"dark\",\"lang\":\"vi\"}}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"metrics\":{\"p50_ms\":12.4,\"p95_ms\":48.2,\"p99_ms\":91.0,\"rps\":420}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"filters\":{\"status\":\"open\",\"severity\":[\"High\",\"Critical\"],\"limit\":50}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"pagination\":{\"offset\":0,\"limit\":25,\"sort\":\"desc\",\"field\":\"created_at\"}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"device\":{\"os\":\"Linux\",\"arch\":\"x86_64\",\"cpu\":8,\"memory_gb\":32}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"alert\":{\"ack\":true,\"assignee\":\"lan.tran\",\"comment\":\"Verified benign scan\"}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"schedule\":{\"cron\":\"0 2 * * *\",\"timezone\":\"Asia/Ho_Chi_Minh\"}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"deployment\":{\"env\":\"staging\",\"version\":\"2.6.1\",\"replicas\":2}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"invoice\":{\"id\":\"INV-2026-088\",\"subtotal\":120.5,\"tax\":12.05,\"total\":132.55}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/json",
+    "payload": "{\"contact\":{\"name\":\"O'Connor\",\"phone\":\"+84-901-234-567\",\"city\":\"Hanoi\"}}",
+    "category": "nested_json_benign"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/events?severity=High&status=Blocked&page=2&limit=20",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/audit?actor=admin&action=login&from=2026-12-01",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/rules?enabled=true&mode=enforce",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/vulns?severity=Medium&package=requests",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/metrics/summary?window=24h&granularity=15m",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "GET",
+    "endpoint": "/api/v1/users?role=analyst&sort=username",
+    "payload": "",
+    "category": "api_query"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Phone format: +1 (555) 234-5678 ext. 9\"}",
+    "category": "phone_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Score improved by +12% after tuning cache TTL.\"}",
+    "category": "prose_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Version diff: 1.0.0+build.12 -> 1.0.1+build.15\"}",
+    "category": "semver_plus"
+  },
+  {
+    "method": "POST",
+    "endpoint": "/api/v1/notes",
+    "payload": "{\"text\":\"Regex demo: ^[a-z0-9_]+$ validates usernames safely.\"}",
+    "category": "regex_plus"
+  }
+]

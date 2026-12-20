@@ -1,12 +1,19 @@
+import asyncio
 import ipaddress
 import logging
 import os
 import subprocess
+import tempfile
 from datetime import datetime, timedelta, timezone
 
 import redis.asyncio as redis
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover
+    fcntl = None  # type: ignore[assignment]
 
 from app.core.config import settings
 from app.core.db import BlockedIpModel, WhitelistIpModel
@@ -27,10 +34,17 @@ class FirewallEnforcer:
         return str(parsed), parsed.version
 
     @staticmethod
-    def _safe_run(args: list[str]) -> subprocess.CompletedProcess | None:
+    def _safe_run(args: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess | None:
         try:
-            return subprocess.run(args, check=False, capture_output=True)
-        except (FileNotFoundError, OSError):
+            return subprocess.run(args, check=False, capture_output=True, timeout=timeout)
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
+            return None
+
+    @classmethod
+    async def _safe_run_async(cls, args: list[str], timeout: float = 5.0) -> subprocess.CompletedProcess | None:
+        try:
+            return await asyncio.to_thread(cls._safe_run, args, timeout)
+        except (FileNotFoundError, OSError, subprocess.TimeoutExpired):
             return None
 
     async def is_whitelisted(self, db: AsyncSession, ip: str) -> bool:
@@ -41,16 +55,40 @@ class FirewallEnforcer:
         try:
             if await self.redis.sismember("sentinel:whitelist", clean_ip):
                 return True
+            if await self.redis.exists(f"sentinel:wl_neg:{clean_ip}"):
+                return False
         except redis.RedisError as exc:
             logger.warning("Redis lookup whitelist failed for %s: %s", clean_ip, exc)
         row = await db.get(WhitelistIpModel, clean_ip)
         if row:
             try:
                 await self.redis.sadd("sentinel:whitelist", clean_ip)
+                await self.redis.delete(f"sentinel:wl_neg:{clean_ip}")
             except redis.RedisError as exc:
                 logger.warning("Redis cache whitelist failed for %s: %s", clean_ip, exc)
             return True
+        try:
+            await self.redis.setex(f"sentinel:wl_neg:{clean_ip}", 30, "1")
+        except redis.RedisError as exc:
+            logger.warning("Redis negative cache whitelist failed for %s: %s", clean_ip, exc)
         return False
+
+    async def sync_whitelist_cache(self, db: AsyncSession) -> int:
+        """Đồng bộ toàn bộ IP whitelist từ DB vào Redis và xóa negative cache sentinel:wl_neg:* tương ứng."""
+        rows = (await db.execute(select(WhitelistIpModel))).scalars().all()
+        synced = 0
+        for row in rows:
+            try:
+                clean_ip, _ = self.validate_ip(row.ip)
+            except ValueError:
+                continue
+            try:
+                await self.redis.sadd("sentinel:whitelist", clean_ip)
+                await self.redis.delete(f"sentinel:wl_neg:{clean_ip}")
+                synced += 1
+            except redis.RedisError as exc:
+                logger.warning("Redis whitelist sync failed for %s: %s", clean_ip, exc)
+        return synced
 
     async def block_ip(
         self,
@@ -61,14 +99,35 @@ class FirewallEnforcer:
         attack_type: str = "Policy",
         layer: str = "WAF Nginx",
         ttl_seconds: int = 3600,
+        caller_ip: str | None = None,
     ) -> tuple[bool, str | None, str]:
+        if ttl_seconds < 0:
+            raise ValueError("ttl_seconds phải lớn hơn hoặc bằng 0.")
         clean_ip, version = self.validate_ip(ip)
-        if trigger_type == "Auto-Rule" and is_trusted_proxy_ip(clean_ip, settings.trusted_proxies):
+        parsed_ip = ipaddress.ip_address(clean_ip)
+        if parsed_ip.is_loopback:
             return (
                 False,
-                f"IP {clean_ip} thuộc danh sách proxy tin cậy nên không tự động chặn.",
+                f"IP {clean_ip} là địa chỉ loopback nên không được phép chặn.",
+                "loopback_protected",
+            )
+        if is_trusted_proxy_ip(clean_ip, settings.trusted_proxies):
+            return (
+                False,
+                f"IP {clean_ip} thuộc danh sách proxy tin cậy/hạ tầng nội bộ nên không được phép chặn.",
                 "trusted_proxy_protected",
             )
+        if caller_ip:
+            try:
+                clean_caller, _ = self.validate_ip(caller_ip)
+                if clean_ip == clean_caller:
+                    return (
+                        False,
+                        f"Không thể tự chặn địa chỉ IP của chính phiên đang thao tác ({clean_ip}).",
+                        "self_ip_protected",
+                    )
+            except ValueError:
+                pass
         if await self.is_whitelisted(db, clean_ip):
             return False, f"IP {clean_ip} thuộc Whitelist nên được miễn trừ chặn.", "whitelisted"
 
@@ -98,15 +157,15 @@ class FirewallEnforcer:
                 status_note = "Lớp iptables đang tắt trong cấu hình container; chỉ đồng bộ chặn ở Redis & Nginx WAF."
             else:
                 cmd = "ip6tables" if version == 6 else "iptables"
-                check = self._safe_run([cmd, "-C", "INPUT", "-s", clean_ip, "-j", "DROP"])
+                check = await self._safe_run_async([cmd, "-C", "INPUT", "-s", clean_ip, "-j", "DROP"])
                 if check is None:
                     iptables_state = "unsupported"
-                    status_note = f"Không tìm thấy {cmd} trong container; đã chuyển dự phòng sang Nginx WAF."
+                    status_note = f"Không tìm thấy {cmd} trong container hoặc lệnh quá thời gian; đã chuyển dự phòng sang Nginx WAF."
                 elif check.returncode == 0:
                     iptables_ok = True
                     iptables_state = "enforced"
                 else:
-                    added = self._safe_run([cmd, "-I", "INPUT", "1", "-s", clean_ip, "-j", "DROP"])
+                    added = await self._safe_run_async([cmd, "-I", "INPUT", "1", "-s", clean_ip, "-j", "DROP"])
                     if added is not None and added.returncode == 0:
                         iptables_ok = True
                         iptables_state = "enforced"
@@ -127,28 +186,36 @@ class FirewallEnforcer:
 
         if not nginx_ok and not redis_ok and iptables_ok:
             enforcement_status = "iptables_only_redis_nginx_failed"
+            effective_layer = "Firewall iptables"
             status_note = "Chỉ chèn được quy tắc iptables; Redis và Nginx WAF không đồng bộ được."
         elif not nginx_ok:
             enforcement_status = "redis_only_nginx_sync_failed"
+            effective_layer = "Firewall iptables" if iptables_ok else "WAF Nginx"
             status_note = (
                 (status_note + " ") if status_note else ""
             ) + "Không ghi được tệp blocked_ips.conf của Nginx WAF."
         elif not redis_ok:
             enforcement_status = "redis_failed_nginx_only"
+            effective_layer = "Firewall iptables" if iptables_ok else "WAF Nginx"
             status_note = (
                 (status_note + " ") if status_note else ""
             ) + "Không ghi được khóa chặn vào Redis; chỉ áp dụng qua Nginx WAF."
         elif layer == "Firewall iptables":
             if iptables_ok:
                 enforcement_status = "iptables_and_nginx_enforced"
+                effective_layer = "Firewall iptables"
             elif iptables_state == "disabled":
                 enforcement_status = "iptables_disabled_nginx_only"
+                effective_layer = "WAF Nginx"
             elif iptables_state == "unsupported":
                 enforcement_status = "iptables_unsupported_nginx_only"
+                effective_layer = "WAF Nginx"
             else:
                 enforcement_status = "iptables_permission_denied_nginx_only"
+                effective_layer = "WAF Nginx"
         else:
             enforcement_status = "nginx_conf_synced"
+            effective_layer = "WAF Nginx"
 
         existing = await db.get(BlockedIpModel, clean_ip)
         if existing:
@@ -156,7 +223,7 @@ class FirewallEnforcer:
             existing.reason = reason
             existing.trigger_type = trigger_type
             existing.attack_type = attack_type
-            existing.layer = layer
+            existing.layer = effective_layer
             existing.enforcement_status = enforcement_status
             existing.expires_at = expires_at
             existing.blocked_at = datetime.now(timezone.utc)
@@ -167,13 +234,19 @@ class FirewallEnforcer:
                     reason=reason,
                     trigger_type=trigger_type,
                     attack_type=attack_type,
-                    layer=layer,
+                    layer=effective_layer,
                     enforcement_status=enforcement_status,
                     expires_at=expires_at,
                     hit_count=1,
                 )
             )
-        await db.commit()
+        try:
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            # Re-sync denylist from authoritative DB state to avoid leaving blocked_ips.conf out of sync.
+            await self.sync_nginx_denylist(db)
+            raise
         return True, status_note, enforcement_status
 
     async def unblock_ip(self, db: AsyncSession, ip: str) -> tuple[bool, str, str | None]:
@@ -194,7 +267,7 @@ class FirewallEnforcer:
 
         if settings.enable_iptables:
             cmd = "ip6tables" if version == 6 else "iptables"
-            self._safe_run([cmd, "-D", "INPUT", "-s", clean_ip, "-j", "DROP"])
+            await self._safe_run_async([cmd, "-D", "INPUT", "-s", clean_ip, "-j", "DROP"])
 
         await db.execute(delete(BlockedIpModel).where(BlockedIpModel.ip == clean_ip))
         await db.commit()
@@ -243,11 +316,16 @@ class FirewallEnforcer:
 
             if settings.enable_iptables:
                 cmd = "ip6tables" if version == 6 else "iptables"
-                self._safe_run([cmd, "-D", "INPUT", "-s", clean_ip, "-j", "DROP"])
+                await self._safe_run_async([cmd, "-D", "INPUT", "-s", clean_ip, "-j", "DROP"])
             await db.delete(row)
             reaped_count += 1
 
-        await db.commit()
+        try:
+            await db.commit()
+        except Exception as exc:
+            await db.rollback()
+            logger.warning("TTL reap commit conflict (likely concurrent worker): %s", exc)
+            return 0
         nginx_ok = await self.sync_nginx_denylist(db)
         if not nginx_ok:
             logger.warning("Failed to sync blocked_ips.conf during TTL reap.")
@@ -256,6 +334,7 @@ class FirewallEnforcer:
     async def resync_enforcement(self, db: AsyncSession) -> dict[str, int | bool]:
         """Đồng bộ lại các IP đang bị chặn giữa PostgreSQL, Redis và Nginx WAF sau sự cố tạm thời."""
         reaped = await self.reap_expired_blocks(db)
+        await self.sync_whitelist_cache(db)
         now = datetime.now(timezone.utc)
         active_rows = (await db.execute(select(BlockedIpModel))).scalars().all()
         redis_synced = 0
@@ -319,15 +398,44 @@ class FirewallEnforcer:
                 return False
 
         lines = [f"deny {ip};" for ip in sorted(ips_set)]
-        parent = os.path.dirname(settings.nginx_blocklist_path)
+        content = "\n".join(lines) + ("\n" if lines else "")
+        parent = os.path.dirname(settings.nginx_blocklist_path) or "."
+        lock_path = f"{settings.nginx_blocklist_path}.lock"
+        lock_fd: int | None = None
+        tmp_path: str | None = None
         try:
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            tmp_path = f"{settings.nginx_blocklist_path}.tmp"
-            with open(tmp_path, "w", encoding="utf-8") as handle:
-                handle.write("\n".join(lines) + ("\n" if lines else ""))
+            os.makedirs(parent, exist_ok=True)
+            lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+            if fcntl is not None:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=parent,
+                prefix=".blocked_ips.",
+                suffix=".tmp",
+                delete=False,
+            ) as handle:
+                tmp_path = handle.name
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
             os.replace(tmp_path, settings.nginx_blocklist_path)
+            tmp_path = None
             return True
         except OSError as exc:
             logger.error("Failed to write Nginx blocklist file %s: %s", settings.nginx_blocklist_path, exc)
             return False
+        finally:
+            if tmp_path and os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+            if lock_fd is not None:
+                if fcntl is not None:
+                    try:
+                        fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                    except OSError:
+                        pass
+                os.close(lock_fd)

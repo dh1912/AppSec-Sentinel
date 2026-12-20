@@ -2,6 +2,7 @@ services:
   postgres:
     image: postgres:16-alpine
     container_name: sentinel-postgres
+    restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sentinel}
       POSTGRES_USER: ${POSTGRES_USER:-sentinel}
@@ -13,12 +14,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
     networks:
-      - internal
+      internal:
+        ipv4_address: 172.28.0.10
 
   redis:
     image: redis:7-alpine
     container_name: sentinel-redis
+    restart: unless-stopped
     command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$REDIS_PASSWORD\""]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Vui long dat REDIS_PASSWORD trong file .env}
@@ -27,14 +45,28 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    cap_drop:
+      - ALL
+    cap_add:
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
     networks:
-      - internal
+      internal:
+        ipv4_address: 172.28.0.11
 
   sentinel-api:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: sentinel-api
+    restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
@@ -44,32 +76,72 @@ services:
       APP_ENV: ${APP_ENV:-production}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      NGINX_BLOCKLIST_PATH: /etc/nginx/conf.d/blocked_ips.conf
+      NGINX_BLOCKLIST_PATH: /etc/nginx/blocklist/blocked_ips.conf
       ENABLE_IPTABLES: "false"
       SOC_ADMIN_PASSWORD: ${SOC_ADMIN_PASSWORD:?Vui long dat SOC_ADMIN_PASSWORD trong file .env}
       SOC_TOKEN_SECRET: ${SOC_TOKEN_SECRET:?Vui long dat SOC_TOKEN_SECRET (>=32 ky tu) trong file .env}
       FIM_AGENT_TOKEN: ${FIM_AGENT_TOKEN:?Vui long dat FIM_AGENT_TOKEN trong file .env}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?Vui long dat TOTP_ENCRYPTION_KEY (Fernet 32 bytes base64) trong file .env}
+      TOTP_ENCRYPTION_KEYS_PREVIOUS: ${TOTP_ENCRYPTION_KEYS_PREVIOUS:-}
+      BFF_SERVICE_TOKEN: ${BFF_SERVICE_TOKEN:-}
+      BFF_SERVICE_TOKEN_PREVIOUS: ${BFF_SERVICE_TOKEN_PREVIOUS:-}
+      BFF_KEY_ID: ${BFF_KEY_ID:-current}
+      BFF_PREVIOUS_KEY_ID: ${BFF_PREVIOUS_KEY_ID:-previous}
       AUTH_RATE_LIMIT_PER_MIN: ${AUTH_RATE_LIMIT_PER_MIN:-20}
+      AUDIT_RETENTION_DAYS: ${AUDIT_RETENTION_DAYS:-180}
+      MAX_AUDIT_LOGS: ${MAX_AUDIT_LOGS:-50000}
       REQUIRE_HTTPS_IN_PRODUCTION: ${REQUIRE_HTTPS_IN_PRODUCTION:-true}
       TLS_TERMINATED_BY_PROXY: ${TLS_TERMINATED_BY_PROXY:-true}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-["172.16.0.0/12"]}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-["172.28.0.13/32","172.28.0.14/32"]}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-["https://localhost"]}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+      ML_ENABLED: ${ML_ENABLED:-false}
+      ML_MODEL_PATH: ${ML_MODEL_PATH:-/app/models/payload_clf.joblib}
+      ML_MODEL_SHA256: ${ML_MODEL_SHA256:-}
+      ML_BLOCK_THRESHOLD: ${ML_BLOCK_THRESHOLD:-0.85}
+      ML_REVIEW_THRESHOLD: ${ML_REVIEW_THRESHOLD:-0.55}
+      ML_MODE: ${ML_MODE:-detect_only}
+      ML_MAX_PAYLOAD_CHARS: ${ML_MAX_PAYLOAD_CHARS:-4096}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     volumes:
-      - nginx_conf:/etc/nginx/conf.d
-      - ./app:/app/app:ro
-    ports:
-      - "127.0.0.1:8000:8000"
+      - nginx_blocklist:/etc/nginx/blocklist
+      # Optional: to load a model outside the image while keeping read_only: true,
+      # mount read-only: - ./models:/app/models:ro
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)\""]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
     networks:
-      - internal
+      internal:
+        ipv4_address: 172.28.0.12
 
   nginx-waf:
     image: nginx:1.27-alpine
     container_name: sentinel-nginx-waf
+    restart: unless-stopped
     depends_on:
-      - sentinel-api
+      sentinel-api:
+        condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-production}
       EXTERNAL_TLS_TERMINATION: ${EXTERNAL_TLS_TERMINATION:-false}
+      NGINX_TRUSTED_PROXY_CIDRS: ${NGINX_TRUSTED_PROXY_CIDRS:-}
+      NGINX_BFF_UPSTREAM: http://172.28.0.14:3000
       NGINX_TLS_CERT: /etc/nginx/certs/tls.crt
       NGINX_TLS_KEY: /etc/nginx/certs/tls.key
     entrypoint: ["/bin/sh", "/usr/local/bin/nginx-waf-entrypoint.sh"]
@@ -80,14 +152,119 @@ services:
       - ./nginx/default.conf:/etc/nginx/templates/default-dev.conf:ro
       - ./nginx/entrypoint.sh:/usr/local/bin/nginx-waf-entrypoint.sh:ro
       - ./nginx/certs:/etc/nginx/certs:ro
-      - nginx_conf:/etc/nginx/conf.d
+      - nginx_blocklist:/etc/nginx/blocklist
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/v1/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - NET_BIND_SERVICE
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.5"
+    networks:
+      internal:
+        ipv4_address: 172.28.0.13
+
+  sentinel-bff:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    container_name: sentinel-bff
+    restart: unless-stopped
+    depends_on:
+      sentinel-api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${BFF_NODE_ENV:-production}
+      PORT: "3000"
+      SOC_ADMIN_PASSWORD: ${SOC_ADMIN_PASSWORD:?Vui long dat SOC_ADMIN_PASSWORD trong file .env}
+      SOC_TOKEN_SECRET: ${SOC_TOKEN_SECRET:?Vui long dat SOC_TOKEN_SECRET (>=32 ky tu) trong file .env}
+      FASTAPI_BACKEND_URL: http://172.28.0.12:8000
+      FASTAPI_SERVICE_TOKEN: ${BFF_SERVICE_TOKEN:-}
+      FASTAPI_SERVICE_KEY_ID: ${FASTAPI_SERVICE_KEY_ID:-current}
+      FASTAPI_ADMIN_PASSWORD: ${SOC_ADMIN_PASSWORD:-}
+      ALLOW_INTERNAL_HTTP_BACKEND: "true"
+      EXTERNAL_TLS_PROXY: "true"
+      TRUSTED_PROXIES: ${BFF_TRUSTED_PROXIES:-172.28.0.13/32}
+    expose:
+      - "3000"
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1.0"
+    networks:
+      internal:
+        ipv4_address: 172.28.0.14
+
+  integration-test:
+    profiles: ["ci"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: sentinel-integration-test
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      sentinel-api:
+        condition: service_healthy
+    environment:
+      APP_ENV: testing
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-sentinel}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sentinel}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      NGINX_BLOCKLIST_PATH: /etc/nginx/blocklist/blocked_ips.conf
+      SOC_ADMIN_PASSWORD: ${SOC_ADMIN_PASSWORD}
+      SOC_TOKEN_SECRET: ${SOC_TOKEN_SECRET}
+      FIM_AGENT_TOKEN: ${FIM_AGENT_TOKEN}
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY}
+      TRUSTED_PROXIES: '["127.0.0.1/32","172.28.0.0/24"]'
+      SKIP_MIGRATIONS: "false"
+    volumes:
+      - ./tests:/app/tests:ro
+      - nginx_blocklist:/etc/nginx/blocklist
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        alembic upgrade head &&
+        python -m unittest discover -s /app/tests/integration -v
     networks:
       - internal
 
 volumes:
   pg_data:
-  nginx_conf:
+  nginx_blocklist:
 
 networks:
   internal:
     driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

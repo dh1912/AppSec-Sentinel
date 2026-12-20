@@ -1,0 +1,1001 @@
+index,case,detected,attack_type,latency_ms
+1,benign,False,none,0.0765
+2,benign,False,none,0.0662
+3,sqli,True,SQLi,0.893
+4,xss,True,XSS,0.1434
+5,cmdi,True,CMDi,0.1146
+6,traversal,True,Path Traversal,0.1043
+7,ssrf,True,SSRF,0.1179
+8,benign,False,none,0.0399
+9,benign,False,none,0.0367
+10,sqli,True,SQLi,0.0808
+11,xss,True,XSS,0.0739
+12,cmdi,True,CMDi,0.0849
+13,traversal,True,Path Traversal,0.1455
+14,ssrf,True,SSRF,0.1035
+15,benign,False,none,0.0672
+16,benign,False,none,0.0388
+17,sqli,True,SQLi,0.1077
+18,xss,True,XSS,0.0884
+19,cmdi,True,CMDi,0.0925
+20,traversal,True,Path Traversal,0.0962
+21,ssrf,True,SSRF,0.1072
+22,benign,False,none,0.0318
+23,benign,False,none,0.0321
+24,sqli,True,SQLi,0.0729
+25,xss,True,XSS,0.0694
+26,cmdi,True,CMDi,0.0729
+27,traversal,True,Path Traversal,0.1048
+28,ssrf,True,SSRF,0.1051
+29,benign,False,none,0.031
+30,benign,False,none,0.0366
+31,sqli,True,SQLi,0.0848
+32,xss,True,XSS,0.163
+33,cmdi,True,CMDi,0.0918
+34,traversal,True,Path Traversal,0.0741
+35,ssrf,True,SSRF,0.1119
+36,benign,False,none,0.0314
+37,benign,False,none,0.0289
+38,sqli,True,SQLi,0.0787
+39,xss,True,XSS,0.0714
+40,cmdi,True,CMDi,0.0915
+41,traversal,True,Path Traversal,0.0787
+42,ssrf,True,SSRF,0.0876
+43,benign,False,none,0.0287
+44,benign,False,none,0.0421
+45,sqli,True,SQLi,0.0922
+46,xss,True,XSS,0.0908
+47,cmdi,True,CMDi,0.0823
+48,traversal,True,Path Traversal,0.0975
+49,ssrf,True,SSRF,0.1017
+50,benign,False,none,0.0306
+51,benign,False,none,0.0279
+52,sqli,True,SQLi,0.0685
+53,xss,True,XSS,0.0932
+54,cmdi,True,CMDi,0.0772
+55,traversal,True,Path Traversal,0.0733
+56,ssrf,True,SSRF,0.1026
+57,benign,False,none,0.0298
+58,benign,False,none,0.0279
+59,sqli,True,SQLi,0.0888
+60,xss,True,XSS,0.0727
+61,cmdi,True,CMDi,0.1007
+62,traversal,True,Path Traversal,0.0787
+63,ssrf,True,SSRF,0.0828
+64,benign,False,none,0.0277
+65,benign,False,none,0.0284
+66,sqli,True,SQLi,0.0897
+67,xss,True,XSS,0.0742
+68,cmdi,True,CMDi,0.0826
+69,traversal,True,Path Traversal,0.0963
+70,ssrf,True,SSRF,0.0895
+71,benign,False,none,0.0278
+72,benign,False,none,0.0273
+73,sqli,True,SQLi,0.0971
+74,xss,True,XSS,0.0843
+75,cmdi,True,CMDi,0.0891
+76,traversal,True,Path Traversal,0.0886
+77,ssrf,True,SSRF,0.0983
+78,benign,False,none,0.0306
+79,benign,False,none,0.0711
+80,sqli,True,SQLi,0.1737
+81,xss,True,XSS,0.0909
+82,cmdi,True,CMDi,0.1018
+83,traversal,True,Path Traversal,0.1098
+84,ssrf,True,SSRF,0.1186
+85,benign,False,none,0.0307
+86,benign,False,none,0.031
+87,sqli,True,SQLi,0.0824
+88,xss,True,XSS,0.0716
+89,cmdi,True,CMDi,0.0814
+90,traversal,True,Path Traversal,0.0888
+91,ssrf,True,SSRF,0.208
+92,benign,False,none,0.0362
+93,benign,False,none,0.0309
+94,sqli,True,SQLi,0.1207
+95,xss,True,XSS,0.0988
+96,cmdi,True,CMDi,0.0811
+97,traversal,True,Path Traversal,0.0711
+98,ssrf,True,SSRF,0.0961
+99,benign,False,none,0.03
+100,benign,False,none,0.042
+101,sqli,True,SQLi,0.1654
+102,xss,True,XSS,0.0751
+103,cmdi,True,CMDi,0.085
+104,traversal,True,Path Traversal,0.0867
+105,ssrf,True,SSRF,0.0849
+106,benign,False,none,0.0283
+107,benign,False,none,0.0278
+108,sqli,True,SQLi,0.0838
+109,xss,True,XSS,0.1058
+110,cmdi,True,CMDi,0.077
+111,traversal,True,Path Traversal,0.0716
+112,ssrf,True,SSRF,0.8038
+113,benign,False,none,0.0413
+114,benign,False,none,0.0329
+115,sqli,True,SQLi,0.0936
+116,xss,True,XSS,0.0851
+117,cmdi,True,CMDi,0.0943
+118,traversal,True,Path Traversal,0.1038
+119,ssrf,True,SSRF,0.0923
+120,benign,False,none,0.0316
+121,benign,False,none,0.0741
+122,sqli,True,SQLi,0.084
+123,xss,True,XSS,0.0792
+124,cmdi,True,CMDi,0.0895
+125,traversal,True,Path Traversal,0.0994
+126,ssrf,True,SSRF,0.0891
+127,benign,False,none,0.0287
+128,benign,False,none,0.0285
+129,sqli,True,SQLi,0.0781
+130,xss,True,XSS,0.1548
+131,cmdi,True,CMDi,0.0982
+132,traversal,True,Path Traversal,0.1669
+133,ssrf,True,SSRF,0.1953
+134,benign,False,none,0.0358
+135,benign,False,none,0.0412
+136,sqli,True,SQLi,0.081
+137,xss,True,XSS,0.0649
+138,cmdi,True,CMDi,0.0925
+139,traversal,True,Path Traversal,0.0772
+140,ssrf,True,SSRF,0.0975
+141,benign,False,none,0.029
+142,benign,False,none,0.0303
+143,sqli,True,SQLi,0.0815
+144,xss,True,XSS,0.0802
+145,cmdi,True,CMDi,0.0768
+146,traversal,True,Path Traversal,0.0851
+147,ssrf,True,SSRF,0.1067
+148,benign,False,none,0.03
+149,benign,False,none,0.0383
+150,sqli,True,SQLi,0.1088
+151,xss,True,XSS,0.1163
+152,cmdi,True,CMDi,0.1017
+153,traversal,True,Path Traversal,0.1004
+154,ssrf,True,SSRF,0.103
+155,benign,False,none,0.0306
+156,benign,False,none,0.0289
+157,sqli,True,SQLi,0.0776
+158,xss,True,XSS,0.08
+159,cmdi,True,CMDi,0.0881
+160,traversal,True,Path Traversal,0.0781
+161,ssrf,True,SSRF,0.11
+162,benign,False,none,0.03
+163,benign,False,none,0.0935
+164,sqli,True,SQLi,0.1177
+165,xss,True,XSS,0.0761
+166,cmdi,True,CMDi,0.0708
+167,traversal,True,Path Traversal,0.0836
+168,ssrf,True,SSRF,0.0998
+169,benign,False,none,0.031
+170,benign,False,none,0.0281
+171,sqli,True,SQLi,0.0674
+172,xss,True,XSS,0.0868
+173,cmdi,True,CMDi,0.0878
+174,traversal,True,Path Traversal,0.102
+175,ssrf,True,SSRF,0.0858
+176,benign,False,none,0.0397
+177,benign,False,none,0.0285
+178,sqli,True,SQLi,0.0679
+179,xss,True,XSS,0.1135
+180,cmdi,True,CMDi,0.1011
+181,traversal,True,Path Traversal,0.1221
+182,ssrf,True,SSRF,0.1082
+183,benign,False,none,0.0312
+184,benign,False,none,0.0291
+185,sqli,True,SQLi,0.0788
+186,xss,True,XSS,0.0708
+187,cmdi,True,CMDi,0.0916
+188,traversal,True,Path Traversal,0.1302
+189,ssrf,True,SSRF,0.1031
+190,benign,False,none,0.0291
+191,benign,False,none,0.0282
+192,sqli,True,SQLi,0.0659
+193,xss,True,XSS,0.1009
+194,cmdi,True,CMDi,0.0899
+195,traversal,True,Path Traversal,0.085
+196,ssrf,True,SSRF,0.0972
+197,benign,False,none,0.0287
+198,benign,False,none,0.0393
+199,sqli,True,SQLi,0.0793
+200,xss,True,XSS,0.0811
+201,cmdi,True,CMDi,0.0751
+202,traversal,True,Path Traversal,0.092
+203,ssrf,True,SSRF,0.0989
+204,benign,False,none,0.03
+205,benign,False,none,0.0273
+206,sqli,True,SQLi,0.0672
+207,xss,True,XSS,0.0776
+208,cmdi,True,CMDi,0.1048
+209,traversal,True,Path Traversal,0.0802
+210,ssrf,True,SSRF,0.1021
+211,benign,False,none,0.0305
+212,benign,False,none,0.0279
+213,sqli,True,SQLi,0.0676
+214,xss,True,XSS,0.0873
+215,cmdi,True,CMDi,0.0883
+216,traversal,True,Path Traversal,0.0764
+217,ssrf,True,SSRF,0.103
+218,benign,False,none,0.0312
+219,benign,False,none,0.0283
+220,sqli,True,SQLi,0.091
+221,xss,True,XSS,0.0751
+222,cmdi,True,CMDi,0.1323
+223,traversal,True,Path Traversal,0.0953
+224,ssrf,True,SSRF,0.1008
+225,benign,False,none,0.0287
+226,benign,False,none,0.029
+227,sqli,True,SQLi,0.0649
+228,xss,True,XSS,0.1059
+229,cmdi,True,CMDi,0.0772
+230,traversal,True,Path Traversal,0.142
+231,ssrf,True,SSRF,0.1518
+232,benign,False,none,0.036
+233,benign,False,none,0.0368
+234,sqli,True,SQLi,0.0812
+235,xss,True,XSS,0.0964
+236,cmdi,True,CMDi,0.2534
+237,traversal,True,Path Traversal,0.1175
+238,ssrf,True,SSRF,0.1491
+239,benign,False,none,0.0319
+240,benign,False,none,0.0307
+241,sqli,True,SQLi,0.0991
+242,xss,True,XSS,0.1209
+243,cmdi,True,CMDi,0.1136
+244,traversal,True,Path Traversal,0.1092
+245,ssrf,True,SSRF,0.1085
+246,benign,False,none,0.0311
+247,benign,False,none,0.0604
+248,sqli,True,SQLi,0.1021
+249,xss,True,XSS,0.0985
+250,cmdi,True,CMDi,0.0904
+251,traversal,True,Path Traversal,0.1062
+252,ssrf,True,SSRF,0.1111
+253,benign,False,none,0.0384
+254,benign,False,none,0.0291
+255,sqli,True,SQLi,0.084
+256,xss,True,XSS,0.0809
+257,cmdi,True,CMDi,0.1128
+258,traversal,True,Path Traversal,0.1023
+259,ssrf,True,SSRF,0.111
+260,benign,False,none,0.0411
+261,benign,False,none,0.0302
+262,sqli,True,SQLi,0.0949
+263,xss,True,XSS,0.0944
+264,cmdi,True,CMDi,0.0914
+265,traversal,True,Path Traversal,0.0866
+266,ssrf,True,SSRF,0.132
+267,benign,False,none,0.0303
+268,benign,False,none,0.0278
+269,sqli,True,SQLi,0.083
+270,xss,True,XSS,0.0809
+271,cmdi,True,CMDi,0.1026
+272,traversal,True,Path Traversal,0.1183
+273,ssrf,True,SSRF,0.1053
+274,benign,False,none,0.0297
+275,benign,False,none,0.0405
+276,sqli,True,SQLi,0.092
+277,xss,True,XSS,0.1021
+278,cmdi,True,CMDi,0.0821
+279,traversal,True,Path Traversal,0.0837
+280,ssrf,True,SSRF,0.0868
+281,benign,False,none,0.0285
+282,benign,False,none,0.0276
+283,sqli,True,SQLi,0.186
+284,xss,True,XSS,0.1104
+285,cmdi,True,CMDi,0.1313
+286,traversal,True,Path Traversal,0.0782
+287,ssrf,True,SSRF,0.1068
+288,benign,False,none,0.0318
+289,benign,False,none,0.0295
+290,sqli,True,SQLi,0.0717
+291,xss,True,XSS,0.0771
+292,cmdi,True,CMDi,0.0983
+293,traversal,True,Path Traversal,0.0776
+294,ssrf,True,SSRF,0.1246
+295,benign,False,none,0.062
+296,benign,False,none,0.0321
+297,sqli,True,SQLi,0.0913
+298,xss,True,XSS,0.0808
+299,cmdi,True,CMDi,0.0913
+300,traversal,True,Path Traversal,0.0902
+301,ssrf,True,SSRF,0.0886
+302,benign,False,none,0.035
+303,benign,False,none,0.0294
+304,sqli,True,SQLi,0.078
+305,xss,True,XSS,0.086
+306,cmdi,True,CMDi,0.091
+307,traversal,True,Path Traversal,0.0885
+308,ssrf,True,SSRF,0.118
+309,benign,False,none,0.0308
+310,benign,False,none,0.0283
+311,sqli,True,SQLi,0.0687
+312,xss,True,XSS,0.0832
+313,cmdi,True,CMDi,0.0929
+314,traversal,True,Path Traversal,0.0887
+315,ssrf,True,SSRF,0.0924
+316,benign,False,none,0.0278
+317,benign,False,none,0.028
+318,sqli,True,SQLi,0.0896
+319,xss,True,XSS,0.0826
+320,cmdi,True,CMDi,0.0752
+321,traversal,True,Path Traversal,0.0818
+322,ssrf,True,SSRF,0.1238
+323,benign,False,none,0.03
+324,benign,False,none,0.0279
+325,sqli,True,SQLi,0.0681
+326,xss,True,XSS,0.0742
+327,cmdi,True,CMDi,0.0792
+328,traversal,True,Path Traversal,0.082
+329,ssrf,True,SSRF,0.1134
+330,benign,False,none,0.0484
+331,benign,False,none,0.0306
+332,sqli,True,SQLi,0.0721
+333,xss,True,XSS,0.0649
+334,cmdi,True,CMDi,0.0918
+335,traversal,True,Path Traversal,0.0782
+336,ssrf,True,SSRF,0.1056
+337,benign,False,none,0.028
+338,benign,False,none,0.0281
+339,sqli,True,SQLi,0.0976
+340,xss,True,XSS,0.0723
+341,cmdi,True,CMDi,0.0713
+342,traversal,True,Path Traversal,0.07
+343,ssrf,True,SSRF,0.1088
+344,benign,False,none,0.0297
+345,benign,False,none,0.0282
+346,sqli,True,SQLi,0.0656
+347,xss,True,XSS,0.0746
+348,cmdi,True,CMDi,0.0946
+349,traversal,True,Path Traversal,0.0766
+350,ssrf,True,SSRF,0.0941
+351,benign,False,none,0.0287
+352,benign,False,none,0.0396
+353,sqli,True,SQLi,0.091
+354,xss,True,XSS,0.0861
+355,cmdi,True,CMDi,0.0772
+356,traversal,True,Path Traversal,0.0835
+357,ssrf,True,SSRF,0.0919
+358,benign,False,none,0.0284
+359,benign,False,none,0.027
+360,sqli,True,SQLi,0.0839
+361,xss,True,XSS,0.0721
+362,cmdi,True,CMDi,0.0814
+363,traversal,True,Path Traversal,0.0863
+364,ssrf,True,SSRF,0.1095
+365,benign,False,none,0.0293
+366,benign,False,none,0.0277
+367,sqli,True,SQLi,0.0694
+368,xss,True,XSS,0.0727
+369,cmdi,True,CMDi,0.0963
+370,traversal,True,Path Traversal,0.0852
+371,ssrf,True,SSRF,0.132
+372,benign,False,none,0.0312
+373,benign,False,none,0.0293
+374,sqli,True,SQLi,0.0897
+375,xss,True,XSS,0.0789
+376,cmdi,True,CMDi,0.0729
+377,traversal,True,Path Traversal,0.0926
+378,ssrf,True,SSRF,0.1079
+379,benign,False,none,0.0301
+380,benign,False,none,0.0325
+381,sqli,True,SQLi,0.0695
+382,xss,True,XSS,0.076
+383,cmdi,True,CMDi,0.0759
+384,traversal,True,Path Traversal,0.0832
+385,ssrf,True,SSRF,0.1053
+386,benign,False,none,0.0295
+387,benign,False,none,0.0272
+388,sqli,True,SQLi,0.0677
+389,xss,True,XSS,0.0633
+390,cmdi,True,CMDi,0.0907
+391,traversal,True,Path Traversal,0.0986
+392,ssrf,True,SSRF,0.1029
+393,benign,False,none,0.0283
+394,benign,False,none,0.028
+395,sqli,True,SQLi,0.0856
+396,xss,True,XSS,0.0891
+397,cmdi,True,CMDi,0.0762
+398,traversal,True,Path Traversal,0.0815
+399,ssrf,True,SSRF,0.0976
+400,benign,False,none,0.0294
+401,benign,False,none,0.0277
+402,sqli,True,SQLi,0.0777
+403,xss,True,XSS,0.0818
+404,cmdi,True,CMDi,0.087
+405,traversal,True,Path Traversal,0.084
+406,ssrf,True,SSRF,0.112
+407,benign,False,none,0.0299
+408,benign,False,none,0.0281
+409,sqli,True,SQLi,0.0678
+410,xss,True,XSS,0.083
+411,cmdi,True,CMDi,0.0858
+412,traversal,True,Path Traversal,0.1639
+413,ssrf,True,SSRF,0.0903
+414,benign,False,none,0.0285
+415,benign,False,none,0.028
+416,sqli,True,SQLi,0.0902
+417,xss,True,XSS,0.073
+418,cmdi,True,CMDi,0.0809
+419,traversal,True,Path Traversal,0.0871
+420,ssrf,True,SSRF,0.1049
+421,benign,False,none,0.0299
+422,benign,False,none,0.0277
+423,sqli,True,SQLi,0.0669
+424,xss,True,XSS,0.0637
+425,cmdi,True,CMDi,0.1008
+426,traversal,True,Path Traversal,0.1279
+427,ssrf,True,SSRF,0.0865
+428,benign,False,none,0.0277
+429,benign,False,none,0.041
+430,sqli,True,SQLi,0.0707
+431,xss,True,XSS,0.0777
+432,cmdi,True,CMDi,0.0962
+433,traversal,True,Path Traversal,0.1126
+434,ssrf,True,SSRF,0.0894
+435,benign,False,none,0.0279
+436,benign,False,none,0.0273
+437,sqli,True,SQLi,0.0838
+438,xss,True,XSS,0.1179
+439,cmdi,True,CMDi,0.093
+440,traversal,True,Path Traversal,0.0839
+441,ssrf,True,SSRF,0.1078
+442,benign,False,none,0.0302
+443,benign,False,none,0.0286
+444,sqli,True,SQLi,0.0737
+445,xss,True,XSS,0.0646
+446,cmdi,True,CMDi,0.1005
+447,traversal,True,Path Traversal,0.0774
+448,ssrf,True,SSRF,0.0914
+449,benign,False,none,0.0294
+450,benign,False,none,0.0385
+451,sqli,True,SQLi,0.0703
+452,xss,True,XSS,0.0742
+453,cmdi,True,CMDi,0.0748
+454,traversal,True,Path Traversal,0.0817
+455,ssrf,True,SSRF,0.0977
+456,benign,False,none,0.0306
+457,benign,False,none,0.028
+458,sqli,True,SQLi,0.091
+459,xss,True,XSS,0.0833
+460,cmdi,True,CMDi,0.0893
+461,traversal,True,Path Traversal,0.0863
+462,ssrf,True,SSRF,0.1813
+463,benign,False,none,0.0323
+464,benign,False,none,0.0298
+465,sqli,True,SQLi,0.1022
+466,xss,True,XSS,0.1072
+467,cmdi,True,CMDi,0.1015
+468,traversal,True,Path Traversal,0.0787
+469,ssrf,True,SSRF,0.1271
+470,benign,False,none,0.1784
+471,benign,False,none,0.0368
+472,sqli,True,SQLi,0.1927
+473,xss,True,XSS,0.1162
+474,cmdi,True,CMDi,0.1295
+475,traversal,True,Path Traversal,0.0991
+476,ssrf,True,SSRF,0.1209
+477,benign,False,none,0.0314
+478,benign,False,none,0.0299
+479,sqli,True,SQLi,0.0821
+480,xss,True,XSS,0.0951
+481,cmdi,True,CMDi,0.0891
+482,traversal,True,Path Traversal,0.0891
+483,ssrf,True,SSRF,0.0993
+484,benign,False,none,0.0304
+485,benign,False,none,0.0278
+486,sqli,True,SQLi,0.0692
+487,xss,True,XSS,0.0661
+488,cmdi,True,CMDi,0.1385
+489,traversal,True,Path Traversal,0.0919
+490,ssrf,True,SSRF,0.0889
+491,benign,False,none,0.0285
+492,benign,False,none,0.0276
+493,sqli,True,SQLi,0.0929
+494,xss,True,XSS,0.111
+495,cmdi,True,CMDi,0.0761
+496,traversal,True,Path Traversal,0.0895
+497,ssrf,True,SSRF,0.1013
+498,benign,False,none,0.0312
+499,benign,False,none,0.0287
+500,sqli,True,SQLi,0.0678
+501,xss,True,XSS,0.0737
+502,cmdi,True,CMDi,0.079
+503,traversal,True,Path Traversal,0.0825
+504,ssrf,True,SSRF,0.0989
+505,benign,False,none,0.1389
+506,benign,False,none,0.0487
+507,sqli,True,SQLi,0.0896
+508,xss,True,XSS,0.0859
+509,cmdi,True,CMDi,0.0777
+510,traversal,True,Path Traversal,0.0943
+511,ssrf,True,SSRF,0.1086
+512,benign,False,none,0.0293
+513,benign,False,none,0.0282
+514,sqli,True,SQLi,0.0967
+515,xss,True,XSS,0.0824
+516,cmdi,True,CMDi,0.0768
+517,traversal,True,Path Traversal,0.0719
+518,ssrf,True,SSRF,0.1199
+519,benign,False,none,0.0307
+520,benign,False,none,0.028
+521,sqli,True,SQLi,0.069
+522,xss,True,XSS,0.0802
+523,cmdi,True,CMDi,0.0881
+524,traversal,True,Path Traversal,0.0874
+525,ssrf,True,SSRF,0.0866
+526,benign,False,none,0.0274
+527,benign,False,none,0.0391
+528,sqli,True,SQLi,0.07
+529,xss,True,XSS,0.0764
+530,cmdi,True,CMDi,0.0858
+531,traversal,True,Path Traversal,0.0888
+532,ssrf,True,SSRF,0.0961
+533,benign,False,none,0.0289
+534,benign,False,none,0.0273
+535,sqli,True,SQLi,0.0687
+536,xss,True,XSS,0.091
+537,cmdi,True,CMDi,0.0856
+538,traversal,True,Path Traversal,0.0748
+539,ssrf,True,SSRF,0.0997
+540,benign,False,none,0.0299
+541,benign,False,none,0.0274
+542,sqli,True,SQLi,0.0676
+543,xss,True,XSS,0.0639
+544,cmdi,True,CMDi,0.0906
+545,traversal,True,Path Traversal,0.0883
+546,ssrf,True,SSRF,0.1007
+547,benign,False,none,0.0313
+548,benign,False,none,0.0282
+549,sqli,True,SQLi,0.0806
+550,xss,True,XSS,0.0706
+551,cmdi,True,CMDi,0.1003
+552,traversal,True,Path Traversal,0.0953
+553,ssrf,True,SSRF,0.0887
+554,benign,False,none,0.0274
+555,benign,False,none,0.0274
+556,sqli,True,SQLi,0.0653
+557,xss,True,XSS,0.0912
+558,cmdi,True,CMDi,0.076
+559,traversal,True,Path Traversal,0.0704
+560,ssrf,True,SSRF,0.1115
+561,benign,False,none,0.0535
+562,benign,False,none,0.0292
+563,sqli,True,SQLi,0.0762
+564,xss,True,XSS,0.0643
+565,cmdi,True,CMDi,0.0826
+566,traversal,True,Path Traversal,0.0886
+567,ssrf,True,SSRF,0.1479
+568,benign,False,none,0.0327
+569,benign,False,none,0.0292
+570,sqli,True,SQLi,0.085
+571,xss,True,XSS,0.1168
+572,cmdi,True,CMDi,0.0962
+573,traversal,True,Path Traversal,0.0948
+574,ssrf,True,SSRF,0.1399
+575,benign,False,none,0.0324
+576,benign,False,none,0.0297
+577,sqli,True,SQLi,0.0874
+578,xss,True,XSS,0.1204
+579,cmdi,True,CMDi,0.0845
+580,traversal,True,Path Traversal,0.0725
+581,ssrf,True,SSRF,0.1097
+582,benign,False,none,0.0377
+583,benign,False,none,0.0856
+584,sqli,True,SQLi,0.0927
+585,xss,True,XSS,0.0914
+586,cmdi,True,CMDi,0.0783
+587,traversal,True,Path Traversal,0.1259
+588,ssrf,True,SSRF,0.0978
+589,benign,False,none,0.0285
+590,benign,False,none,0.0282
+591,sqli,True,SQLi,0.0784
+592,xss,True,XSS,0.3741
+593,cmdi,True,CMDi,0.1129
+594,traversal,True,Path Traversal,0.0912
+595,ssrf,True,SSRF,0.1036
+596,benign,False,none,0.0295
+597,benign,False,none,0.0295
+598,sqli,True,SQLi,0.0664
+599,xss,True,XSS,0.0764
+600,cmdi,True,CMDi,0.0971
+601,traversal,True,Path Traversal,0.0767
+602,ssrf,True,SSRF,0.0957
+603,benign,False,none,0.0301
+604,benign,False,none,0.0719
+605,sqli,True,SQLi,0.0873
+606,xss,True,XSS,0.0666
+607,cmdi,True,CMDi,0.1517
+608,traversal,True,Path Traversal,0.1671
+609,ssrf,True,SSRF,0.129
+610,benign,False,none,0.0327
+611,benign,False,none,0.0302
+612,sqli,True,SQLi,0.0984
+613,xss,True,XSS,0.0901
+614,cmdi,True,CMDi,0.0899
+615,traversal,True,Path Traversal,0.0785
+616,ssrf,True,SSRF,0.195
+617,benign,False,none,0.0441
+618,benign,False,none,0.058
+619,sqli,True,SQLi,0.0837
+620,xss,True,XSS,0.111
+621,cmdi,True,CMDi,0.0911
+622,traversal,True,Path Traversal,0.0778
+623,ssrf,True,SSRF,0.1035
+624,benign,False,none,0.0309
+625,benign,False,none,0.0285
+626,sqli,True,SQLi,0.0841
+627,xss,True,XSS,0.1056
+628,cmdi,True,CMDi,0.078
+629,traversal,True,Path Traversal,0.1017
+630,ssrf,True,SSRF,0.1805
+631,benign,False,none,0.0372
+632,benign,False,none,0.0303
+633,sqli,True,SQLi,0.1288
+634,xss,True,XSS,0.2012
+635,cmdi,True,CMDi,0.1539
+636,traversal,True,Path Traversal,0.0995
+637,ssrf,True,SSRF,0.102
+638,benign,False,none,0.032
+639,benign,False,none,0.0358
+640,sqli,True,SQLi,0.078
+641,xss,True,XSS,0.1294
+642,cmdi,True,CMDi,0.096
+643,traversal,True,Path Traversal,0.0804
+644,ssrf,True,SSRF,0.0866
+645,benign,False,none,0.0287
+646,benign,False,none,0.0282
+647,sqli,True,SQLi,0.0882
+648,xss,True,XSS,0.0838
+649,cmdi,True,CMDi,0.0779
+650,traversal,True,Path Traversal,0.0879
+651,ssrf,True,SSRF,0.1002
+652,benign,False,none,0.0403
+653,benign,False,none,0.0301
+654,sqli,True,SQLi,0.0703
+655,xss,True,XSS,0.0742
+656,cmdi,True,CMDi,0.0948
+657,traversal,True,Path Traversal,0.0772
+658,ssrf,True,SSRF,0.0815
+659,benign,False,none,0.0382
+660,benign,False,none,0.0276
+661,sqli,True,SQLi,0.0685
+662,xss,True,XSS,0.0759
+663,cmdi,True,CMDi,0.0755
+664,traversal,True,Path Traversal,0.0935
+665,ssrf,True,SSRF,0.1002
+666,benign,False,none,0.0296
+667,benign,False,none,0.028
+668,sqli,True,SQLi,0.0807
+669,xss,True,XSS,0.0712
+670,cmdi,True,CMDi,0.0707
+671,traversal,True,Path Traversal,0.111
+672,ssrf,True,SSRF,0.1563
+673,benign,False,none,0.0323
+674,benign,False,none,0.0542
+675,sqli,True,SQLi,0.0787
+676,xss,True,XSS,0.0659
+677,cmdi,True,CMDi,0.1596
+678,traversal,True,Path Traversal,0.0911
+679,ssrf,True,SSRF,0.0986
+680,benign,False,none,0.0303
+681,benign,False,none,0.0405
+682,sqli,True,SQLi,0.0719
+683,xss,True,XSS,0.0775
+684,cmdi,True,CMDi,0.0759
+685,traversal,True,Path Traversal,0.0856
+686,ssrf,True,SSRF,0.0878
+687,benign,False,none,0.0381
+688,benign,False,none,0.0284
+689,sqli,True,SQLi,0.0784
+690,xss,True,XSS,0.089
+691,cmdi,True,CMDi,0.0818
+692,traversal,True,Path Traversal,0.0849
+693,ssrf,True,SSRF,0.1177
+694,benign,False,none,0.0308
+695,benign,False,none,0.0285
+696,sqli,True,SQLi,0.08
+697,xss,True,XSS,0.0707
+698,cmdi,True,CMDi,0.105
+699,traversal,True,Path Traversal,0.078
+700,ssrf,True,SSRF,0.0821
+701,benign,False,none,0.0272
+702,benign,False,none,0.0267
+703,sqli,True,SQLi,0.0785
+704,xss,True,XSS,0.0859
+705,cmdi,True,CMDi,0.0768
+706,traversal,True,Path Traversal,0.095
+707,ssrf,True,SSRF,0.0883
+708,benign,False,none,0.0273
+709,benign,False,none,0.0272
+710,sqli,True,SQLi,0.0776
+711,xss,True,XSS,0.1042
+712,cmdi,True,CMDi,0.0887
+713,traversal,True,Path Traversal,0.0768
+714,ssrf,True,SSRF,0.1166
+715,benign,False,none,0.0302
+716,benign,False,none,0.0282
+717,sqli,True,SQLi,0.0696
+718,xss,True,XSS,0.0652
+719,cmdi,True,CMDi,0.0969
+720,traversal,True,Path Traversal,0.0807
+721,ssrf,True,SSRF,0.0825
+722,benign,False,none,0.0275
+723,benign,False,none,0.0269
+724,sqli,True,SQLi,0.0784
+725,xss,True,XSS,0.0881
+726,cmdi,True,CMDi,0.0778
+727,traversal,True,Path Traversal,0.0952
+728,ssrf,True,SSRF,0.0887
+729,benign,False,none,0.0275
+730,benign,False,none,0.0271
+731,sqli,True,SQLi,0.0815
+732,xss,True,XSS,0.0812
+733,cmdi,True,CMDi,0.0773
+734,traversal,True,Path Traversal,0.083
+735,ssrf,True,SSRF,0.1137
+736,benign,False,none,0.0298
+737,benign,False,none,0.0278
+738,sqli,True,SQLi,0.0685
+739,xss,True,XSS,0.0634
+740,cmdi,True,CMDi,0.089
+741,traversal,True,Path Traversal,0.0799
+742,ssrf,True,SSRF,0.1149
+743,benign,False,none,0.0306
+744,benign,False,none,0.0286
+745,sqli,True,SQLi,0.082
+746,xss,True,XSS,0.0826
+747,cmdi,True,CMDi,0.0759
+748,traversal,True,Path Traversal,0.0843
+749,ssrf,True,SSRF,0.0979
+750,benign,False,none,0.0277
+751,benign,False,none,0.0269
+752,sqli,True,SQLi,0.1053
+753,xss,True,XSS,0.0822
+754,cmdi,True,CMDi,0.0856
+755,traversal,True,Path Traversal,0.0811
+756,ssrf,True,SSRF,0.0884
+757,benign,False,none,0.0275
+758,benign,False,none,0.0403
+759,sqli,True,SQLi,0.0696
+760,xss,True,XSS,0.0855
+761,cmdi,True,CMDi,0.0887
+762,traversal,True,Path Traversal,0.1032
+763,ssrf,True,SSRF,0.0875
+764,benign,False,none,0.0277
+765,benign,False,none,0.0275
+766,sqli,True,SQLi,0.0641
+767,xss,True,XSS,0.0938
+768,cmdi,True,CMDi,0.0761
+769,traversal,True,Path Traversal,0.07
+770,ssrf,True,SSRF,0.0934
+771,benign,False,none,0.029
+772,benign,False,none,0.0271
+773,sqli,True,SQLi,0.0838
+774,xss,True,XSS,0.0697
+775,cmdi,True,CMDi,0.0908
+776,traversal,True,Path Traversal,0.086
+777,ssrf,True,SSRF,0.1026
+778,benign,False,none,0.0293
+779,benign,False,none,0.0272
+780,sqli,True,SQLi,0.0769
+781,xss,True,XSS,0.0659
+782,cmdi,True,CMDi,0.0807
+783,traversal,True,Path Traversal,0.0969
+784,ssrf,True,SSRF,0.0863
+785,benign,False,none,0.0268
+786,benign,False,none,0.0264
+787,sqli,True,SQLi,0.0633
+788,xss,True,XSS,0.0849
+789,cmdi,True,CMDi,0.0767
+790,traversal,True,Path Traversal,0.1026
+791,ssrf,True,SSRF,0.1036
+792,benign,False,none,0.0298
+793,benign,False,none,0.0279
+794,sqli,True,SQLi,0.0794
+795,xss,True,XSS,0.0711
+796,cmdi,True,CMDi,0.0965
+797,traversal,True,Path Traversal,0.0765
+798,ssrf,True,SSRF,0.1015
+799,benign,False,none,0.0293
+800,benign,False,none,0.0275
+801,sqli,True,SQLi,0.0799
+802,xss,True,XSS,0.0707
+803,cmdi,True,CMDi,0.0693
+804,traversal,True,Path Traversal,0.0909
+805,ssrf,True,SSRF,0.0983
+806,benign,False,none,0.0278
+807,benign,False,none,0.0273
+808,sqli,True,SQLi,0.079
+809,xss,True,XSS,0.0836
+810,cmdi,True,CMDi,0.0767
+811,traversal,True,Path Traversal,0.0701
+812,ssrf,True,SSRF,0.2252
+813,benign,False,none,0.0618
+814,benign,False,none,0.0321
+815,sqli,True,SQLi,0.102
+816,xss,True,XSS,0.1732
+817,cmdi,True,CMDi,0.1651
+818,traversal,True,Path Traversal,0.0883
+819,ssrf,True,SSRF,0.1011
+820,benign,False,none,0.0312
+821,benign,False,none,0.029
+822,sqli,True,SQLi,0.0817
+823,xss,True,XSS,0.0838
+824,cmdi,True,CMDi,0.0762
+825,traversal,True,Path Traversal,0.0814
+826,ssrf,True,SSRF,0.2099
+827,benign,False,none,0.1293
+828,benign,False,none,0.0358
+829,sqli,True,SQLi,0.0882
+830,xss,True,XSS,0.085
+831,cmdi,True,CMDi,0.1208
+832,traversal,True,Path Traversal,0.0958
+833,ssrf,True,SSRF,0.0853
+834,benign,False,none,0.029
+835,benign,False,none,0.0409
+836,sqli,True,SQLi,0.1225
+837,xss,True,XSS,0.0763
+838,cmdi,True,CMDi,0.0978
+839,traversal,True,Path Traversal,0.0884
+840,ssrf,True,SSRF,0.0956
+841,benign,False,none,0.0299
+842,benign,False,none,0.0278
+843,sqli,True,SQLi,0.077
+844,xss,True,XSS,0.0721
+845,cmdi,True,CMDi,0.0727
+846,traversal,True,Path Traversal,0.1108
+847,ssrf,True,SSRF,0.0989
+848,benign,False,none,0.0308
+849,benign,False,none,0.028
+850,sqli,True,SQLi,0.0677
+851,xss,True,XSS,0.0647
+852,cmdi,True,CMDi,0.1005
+853,traversal,True,Path Traversal,0.0866
+854,ssrf,True,SSRF,0.0972
+855,benign,False,none,0.0275
+856,benign,False,none,0.0384
+857,sqli,True,SQLi,0.0802
+858,xss,True,XSS,0.0703
+859,cmdi,True,CMDi,0.0731
+860,traversal,True,Path Traversal,0.1335
+861,ssrf,True,SSRF,0.1165
+862,benign,False,none,0.0306
+863,benign,False,none,0.0282
+864,sqli,True,SQLi,0.0687
+865,xss,True,XSS,0.076
+866,cmdi,True,CMDi,0.0856
+867,traversal,True,Path Traversal,0.0972
+868,ssrf,True,SSRF,0.098
+869,benign,False,none,0.03
+870,benign,False,none,0.0279
+871,sqli,True,SQLi,0.0986
+872,xss,True,XSS,0.0834
+873,cmdi,True,CMDi,0.1059
+874,traversal,True,Path Traversal,0.0785
+875,ssrf,True,SSRF,0.0819
+876,benign,False,none,0.0276
+877,benign,False,none,0.0274
+878,sqli,True,SQLi,0.0777
+879,xss,True,XSS,0.111
+880,cmdi,True,CMDi,0.0797
+881,traversal,True,Path Traversal,0.0826
+882,ssrf,True,SSRF,0.0979
+883,benign,False,none,0.03
+884,benign,False,none,0.0277
+885,sqli,True,SQLi,0.0773
+886,xss,True,XSS,0.0889
+887,cmdi,True,CMDi,0.0768
+888,traversal,True,Path Traversal,0.0812
+889,ssrf,True,SSRF,0.1071
+890,benign,False,none,0.0302
+891,benign,False,none,0.028
+892,sqli,True,SQLi,0.0675
+893,xss,True,XSS,0.075
+894,cmdi,True,CMDi,0.1045
+895,traversal,True,Path Traversal,0.078
+896,ssrf,True,SSRF,0.0819
+897,benign,False,none,0.0268
+898,benign,False,none,0.0268
+899,sqli,True,SQLi,0.0768
+900,xss,True,XSS,0.2159
+901,cmdi,True,CMDi,0.0932
+902,traversal,True,Path Traversal,0.0996
+903,ssrf,True,SSRF,0.1017
+904,benign,False,none,0.0285
+905,benign,False,none,0.0383
+906,sqli,True,SQLi,0.0821
+907,xss,True,XSS,0.0795
+908,cmdi,True,CMDi,0.0766
+909,traversal,True,Path Traversal,0.1328
+910,ssrf,True,SSRF,0.1298
+911,benign,False,none,0.0304
+912,benign,False,none,0.0402
+913,sqli,True,SQLi,0.0728
+914,xss,True,XSS,0.0654
+915,cmdi,True,CMDi,0.0817
+916,traversal,True,Path Traversal,0.1952
+917,ssrf,True,SSRF,0.1642
+918,benign,False,none,0.0329
+919,benign,False,none,0.0298
+920,sqli,True,SQLi,0.0842
+921,xss,True,XSS,0.084
+922,cmdi,True,CMDi,0.0811
+923,traversal,True,Path Traversal,0.0732
+924,ssrf,True,SSRF,0.0987
+925,benign,False,none,0.0378
+926,benign,False,none,0.0288
+927,sqli,True,SQLi,0.0826
+928,xss,True,XSS,0.1761
+929,cmdi,True,CMDi,0.1197
+930,traversal,True,Path Traversal,0.1242
+931,ssrf,True,SSRF,0.1362
+932,benign,False,none,0.0329
+933,benign,False,none,0.0397
+934,sqli,True,SQLi,0.1501
+935,xss,True,XSS,0.1505
+936,cmdi,True,CMDi,0.1012
+937,traversal,True,Path Traversal,0.1461
+938,ssrf,True,SSRF,0.2196
+939,benign,False,none,0.0797
+940,benign,False,none,0.0333
+941,sqli,True,SQLi,0.0976
+942,xss,True,XSS,0.1082
+943,cmdi,True,CMDi,0.1052
+944,traversal,True,Path Traversal,0.0941
+945,ssrf,True,SSRF,0.1123
+946,benign,False,none,0.031
+947,benign,False,none,0.0281
+948,sqli,True,SQLi,0.1185
+949,xss,True,XSS,0.0862
+950,cmdi,True,CMDi,0.1305
+951,traversal,True,Path Traversal,0.0941
+952,ssrf,True,SSRF,0.1145
+953,benign,False,none,0.0309
+954,benign,False,none,0.0331
+955,sqli,True,SQLi,0.0961
+956,xss,True,XSS,0.0853
+957,cmdi,True,CMDi,0.0999
+958,traversal,True,Path Traversal,0.1664
+959,ssrf,True,SSRF,0.1707
+960,benign,False,none,0.033
+961,benign,False,none,0.0291
+962,sqli,True,SQLi,0.0846
+963,xss,True,XSS,0.0958
+964,cmdi,True,CMDi,0.1212
+965,traversal,True,Path Traversal,0.1108
+966,ssrf,True,SSRF,0.1507
+967,benign,False,none,0.0582
+968,benign,False,none,0.0556
+969,sqli,True,SQLi,0.1271
+970,xss,True,XSS,0.2505
+971,cmdi,True,CMDi,0.212
+972,traversal,True,Path Traversal,0.1253
+973,ssrf,True,SSRF,0.1544
+974,benign,False,none,0.0444
+975,benign,False,none,0.0318
+976,sqli,True,SQLi,0.1129
+977,xss,True,XSS,0.0874
+978,cmdi,True,CMDi,0.1341
+979,traversal,True,Path Traversal,0.1276
+980,ssrf,True,SSRF,0.1219
+981,benign,False,none,0.0312
+982,benign,False,none,0.0286
+983,sqli,True,SQLi,0.0832
+984,xss,True,XSS,0.0968
+985,cmdi,True,CMDi,0.1097
+986,traversal,True,Path Traversal,0.0784
+987,ssrf,True,SSRF,0.0978
+988,benign,False,none,0.0283
+989,benign,False,none,0.0413
+990,sqli,True,SQLi,0.0797
+991,xss,True,XSS,0.1073
+992,cmdi,True,CMDi,0.0788
+993,traversal,True,Path Traversal,0.0863
+994,ssrf,True,SSRF,0.2306
+995,benign,False,none,0.0344
+996,benign,False,none,0.0296
+997,sqli,True,SQLi,0.1128
+998,xss,True,XSS,0.2005
+999,cmdi,True,CMDi,0.0973
+1000,traversal,True,Path Traversal,0.1356

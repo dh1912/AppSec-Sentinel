@@ -1,4 +1,16 @@
-export type AttackType = 'SQLi' | 'XSS' | 'Brute-force' | 'DDoS' | 'FIM';
+export type AttackType =
+  | 'SQLi'
+  | 'XSS'
+  | 'Brute-force'
+  | 'DDoS'
+  | 'FIM'
+  | 'Path Traversal'
+  | 'CMDi'
+  | 'SSRF'
+  | 'NoSQLi'
+  | 'SSTI'
+  | 'Malformed-Input'
+  | 'ML-Anomaly';
 
 export type Severity = 'Critical' | 'High' | 'Medium' | 'Low';
 
@@ -21,6 +33,8 @@ export interface AttackEvent {
   matchedPattern: string;
   status: EventStatus;
   autoBlocked: boolean;
+  detectionSource?: 'rule' | 'ml' | 'hybrid';
+  mlScore?: number | null;
   isSimulated?: boolean;
 }
 
@@ -78,6 +92,7 @@ export interface DetectionRule {
   enabled: boolean;
   autoBlock: boolean;
   blockTtlMinutes: number;
+  mode?: 'enforce' | 'detect_only';
 }
 
 export interface TrafficPoint {

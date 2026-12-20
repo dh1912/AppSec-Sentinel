@@ -30,9 +30,13 @@ const ATTACK_FILTERS: Array<{ id: 'ALL' | AttackType; label: string }> = [
   { id: 'ALL', label: 'Tất cả' },
   { id: 'SQLi', label: 'SQLi' },
   { id: 'XSS', label: 'XSS' },
+  { id: 'Path Traversal', label: 'Path Traversal' },
+  { id: 'CMDi', label: 'CMDi' },
+  { id: 'SSRF', label: 'SSRF' },
   { id: 'Brute-force', label: 'Brute-force' },
   { id: 'DDoS', label: 'DDoS' },
   { id: 'FIM', label: 'FIM' },
+  { id: 'ML-Anomaly', label: 'ML' },
 ];
 
 function formatTime(iso: string): string {
@@ -472,6 +476,11 @@ export function OverviewPanel({
                         <td className="py-2.5 px-4 max-w-xs">
                           <div className="text-slate-900 dark:text-slate-100 font-medium truncate flex items-center gap-1.5">
                             <span>{ev.attackType}</span>
+                            {ev.detectionSource === 'ml' && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-violet-100 dark:bg-violet-950 text-violet-800 dark:text-violet-300 border border-violet-200 dark:border-violet-800 shrink-0">
+                                ML
+                              </span>
+                            )}
                             {ev.isSimulated && (
                               <span className="px-1.5 py-0.5 text-[10px] font-mono rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shrink-0">
                                 Mô phỏng
@@ -481,7 +490,9 @@ export function OverviewPanel({
                             <span className="font-mono font-normal truncate">{ev.method} {ev.endpoint}</span>
                           </div>
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {ev.ruleId} · {ev.matchedPattern}
+                            {ev.detectionSource === 'ml' ? 'Nguồn: ML' : 'Nguồn: Luật'}
+                            {typeof ev.mlScore === 'number' ? ` · tin cậy ${(ev.mlScore * 100).toFixed(1)}%` : ''}
+                            {' · '}{ev.ruleId} · {ev.matchedPattern}
                           </div>
                         </td>
                         <td className={`py-2.5 px-4 whitespace-nowrap ${sev.className}`}>
@@ -537,6 +548,15 @@ export function OverviewPanel({
                 <div className="text-slate-500 dark:text-slate-400">Loại tấn công</div>
                 <div className="mt-0.5 font-medium text-slate-900 dark:text-slate-100">
                   {selectedEvent.attackType} · {severityText(selectedEvent.severity).label}
+                </div>
+              </div>
+              <div className="col-span-2">
+                <div className="text-slate-500 dark:text-slate-400">Nguồn phát hiện & Độ tin cậy ML</div>
+                <div className="mt-0.5 font-mono text-slate-900 dark:text-slate-100">
+                  {selectedEvent.detectionSource === 'ml' ? 'ML Classifier' : 'Luật (Rule Engine)'}
+                  {typeof selectedEvent.mlScore === 'number'
+                    ? ` · ${(selectedEvent.mlScore * 100).toFixed(1)}%`
+                    : ' · không có điểm ML'}
                 </div>
               </div>
               <div className="col-span-2">

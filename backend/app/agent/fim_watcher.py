@@ -1,3 +1,4 @@
+import fnmatch
 import hashlib
 import json
 import logging
@@ -10,12 +11,31 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from watchdog.events import FileSystemEventHandler
 from watchdog.observers import Observer
+from watchdog.observers.api import BaseObserver
 
 from app.core.config import settings
 from app.core.db import AttackEventModel, FimBaselineModel
 
 logger = logging.getLogger("appsec.fim")
 IGNORED_SUFFIXES = (".swp", ".tmp", ".pyc", "~")
+
+
+def is_ignored_fim_path(raw_path: str, ignore_patterns: list[str] | None = None) -> bool:
+    clean = (raw_path or "").strip()
+    if not clean:
+        return True
+    if clean.endswith(IGNORED_SUFFIXES):
+        return True
+    patterns = ignore_patterns if ignore_patterns is not None else settings.fim_ignore_patterns
+    basename = os.path.basename(clean)
+    parts = [p for p in clean.replace("\\", "/").split("/") if p]
+    for pattern in patterns:
+        pat = (pattern or "").strip()
+        if not pat:
+            continue
+        if pat in parts or fnmatch.fnmatch(basename, pat) or fnmatch.fnmatch(clean, pat):
+            return True
+    return False
 
 
 def compute_sha256(file_path: str) -> str:
@@ -31,8 +51,10 @@ def is_path_within_watch_roots(raw_path: str, watch_paths: list[str]) -> tuple[b
     clean = raw_path.strip()
     if not clean:
         return False, ""
+    if is_ignored_fim_path(clean):
+        return False, os.path.realpath(clean)
     real_target = os.path.realpath(clean)
-    if real_target.endswith(IGNORED_SUFFIXES) or "__pycache__" in real_target:
+    if is_ignored_fim_path(real_target):
         return False, real_target
 
     for root in watch_paths:
@@ -62,10 +84,15 @@ def _discover_watched_files(paths: list[str], max_files: int | None = None) -> l
                 discovered.append(real_target)
         elif os.path.isdir(target):
             for root, dirs, files in os.walk(target, followlinks=False):
-                dirs[:] = [d for d in dirs if d != "__pycache__" and not os.path.islink(os.path.join(root, d))]
+                dirs[:] = [
+                    d
+                    for d in dirs
+                    if not is_ignored_fim_path(os.path.join(root, d))
+                    and not os.path.islink(os.path.join(root, d))
+                ]
                 for name in files:
                     full_path = os.path.join(root, name)
-                    if os.path.islink(full_path):
+                    if os.path.islink(full_path) or is_ignored_fim_path(full_path):
                         continue
                     ok_file, real_file = is_path_within_watch_roots(full_path, paths)
                     if ok_file and os.path.isfile(real_file) and real_file not in seen_real:
@@ -218,7 +245,8 @@ async def scan_fim_baselines_now(
             try:
                 await redis_client.publish("sentinel:alerts", json.dumps(alert))
             except Exception:
-                pass
+                # Intentional: FIM database alert is already committed; Redis publish failure must not abort scan response.
+                logger.exception("Không thể phát cảnh báo FIM lên Redis channel sentinel:alerts.")
     return {
         "checked_count": len(rows),
         "modified_count": modified_count,
@@ -442,7 +470,7 @@ class IntegrityEventHandler(FileSystemEventHandler):
         self._check_path_integrity(event.dest_path, "Moved")
 
     def on_deleted(self, event) -> None:
-        if event.is_directory:
+        if event.is_directory or is_ignored_fim_path(event.src_path):
             return
         src_abs = os.path.abspath(event.src_path)
         src_real = os.path.realpath(event.src_path)
@@ -456,7 +484,7 @@ def start_fim_observer(
     ingest_url: str,
     baselines: dict[str, str],
     fim_token: str | None = None,
-) -> Observer:
+) -> BaseObserver:
     token = fim_token or settings.fim_agent_token
     handler = IntegrityEventHandler(
         baselines=baselines,

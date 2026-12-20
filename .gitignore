@@ -1,6 +1,7 @@
 node_modules/
 build/
 dist/
+server.js
 coverage/
 .DS_Store
 *.log
@@ -13,3 +14,13 @@ __pycache__/
 backend/nginx/certs/*.crt
 backend/nginx/certs/*.key
 backend/nginx/certs/*.pem
+.hypothesis/
+.mypy_cache/
+.ruff_cache/
+backend/.data/
+backend/tests/eval_external/attacks.json
+backend/tests/eval_external/benign.json
+backend/tests/eval_external/manifest.json
+backend/models/*.joblib
+backend/models/*.joblib.sha256
+backend/models/*.meta.json

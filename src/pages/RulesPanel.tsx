@@ -10,6 +10,7 @@ interface RulesPanelProps {
       autoBlock?: boolean;
       thresholdValue?: number;
       blockTtlMinutes?: number;
+      mode?: 'enforce' | 'detect_only';
     },
   ) => Promise<void>;
 }
@@ -115,6 +116,24 @@ function RuleRow({ rule, onUpdateRule }: RuleRowProps) {
               className="w-20 px-2.5 py-1.5 font-mono tabular-nums rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100"
             />
           </label>
+        )}
+
+        {rule.attackType !== 'FIM' && (
+          <button
+            type="button"
+            onClick={() =>
+              onUpdateRule(rule.id, {
+                mode: (rule.mode || 'enforce') === 'detect_only' ? 'enforce' : 'detect_only',
+              })
+            }
+            className={`px-3 py-1.5 rounded-md border font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              (rule.mode || 'enforce') === 'detect_only'
+                ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+            }`}
+          >
+            {(rule.mode || 'enforce') === 'detect_only' ? 'Chỉ cảnh báo' : 'Thực thi chặn'}
+          </button>
         )}
 
         {rule.attackType !== 'FIM' && (

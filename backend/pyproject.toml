@@ -1,0 +1,40 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 140
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = [
+    "app.core.*",
+    "app.engine.*",
+    "app.enforcer.*",
+    "app.routers.*",
+    "app.deps",
+    "app.deps.*",
+]
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = [
+    "app.agent.*",
+    "app.middleware.*",
+    "app.main",
+    "app.tools.*",
+]
+check_untyped_defs = false
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: Yêu cầu PostgreSQL và Redis thật để kiểm thử tích hợp",
+]
+
