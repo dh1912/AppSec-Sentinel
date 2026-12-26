@@ -31,12 +31,16 @@ export const INSECURE_PASSWORDS = new Set([
 ]);
 
 export const TOKEN_KEY_FILE = path.join(DATA_DIR, 'sentinel-token.key');
+export const BFF_TOKEN_KEY_FILE = path.join(DATA_DIR, 'sentinel-bff-token.key');
 export const scryptAsync = promisify(crypto.scrypt);
 
 export const ENV_ADMIN_PASSWORD = (process.env.SOC_ADMIN_PASSWORD || '').trim();
 export const ENV_TOKEN_SECRET = (process.env.SOC_TOKEN_SECRET || '').trim();
 export const ENV_TOKEN_SECRET_PREVIOUS = (process.env.SOC_TOKEN_SECRET_PREVIOUS || '').trim();
 export const TOKEN_KEY_ID = (process.env.SOC_TOKEN_KEY_ID || 'current').trim() || 'current';
+export const ENV_BFF_TOKEN_SECRET = (process.env.BFF_TOKEN_SECRET || '').trim();
+export const ENV_BFF_TOKEN_SECRET_PREVIOUS = (process.env.BFF_TOKEN_SECRET_PREVIOUS || '').trim();
+export const BFF_TOKEN_KEY_ID = (process.env.BFF_TOKEN_KEY_ID || 'current').trim() || 'current';
 export const ENV_BOOTSTRAP_TOKEN = (process.env.SOC_BOOTSTRAP_TOKEN || '').trim();
 export const FASTAPI_SERVICE_TOKEN = (process.env.FASTAPI_SERVICE_TOKEN || '').trim();
 export const FASTAPI_SERVICE_KEY_ID = (process.env.FASTAPI_SERVICE_KEY_ID || 'current').trim() || 'current';
@@ -56,27 +60,28 @@ export const TRUSTED_PROXY_LIST = (process.env.TRUSTED_PROXIES || '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-function loadOrCreateTokenSecret(): string {
-  if (ENV_TOKEN_SECRET) return ENV_TOKEN_SECRET;
+function loadOrCreateSecretFile(envValue: string, keyFile: string): string {
+  if (envValue) return envValue;
   try {
-    if (fs.existsSync(TOKEN_KEY_FILE)) {
-      const existing = fs.readFileSync(TOKEN_KEY_FILE, 'utf-8').trim();
+    if (fs.existsSync(keyFile)) {
+      const existing = fs.readFileSync(keyFile, 'utf-8').trim();
       if (existing.length >= 64) return existing;
     }
     const generated = crypto.randomBytes(32).toString('hex');
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
-    const tmp = `${TOKEN_KEY_FILE}.tmp`;
+    const tmp = `${keyFile}.tmp`;
     fs.writeFileSync(tmp, generated, { encoding: 'utf-8', mode: 0o600 });
-    fs.renameSync(tmp, TOKEN_KEY_FILE);
+    fs.renameSync(tmp, keyFile);
     return generated;
   } catch {
     return crypto.randomBytes(32).toString('hex');
   }
 }
 
-export const TOKEN_SECRET = loadOrCreateTokenSecret();
+export const TOKEN_SECRET = loadOrCreateSecretFile(ENV_TOKEN_SECRET, TOKEN_KEY_FILE);
+export const BFF_TOKEN_SECRET = loadOrCreateSecretFile(ENV_BFF_TOKEN_SECRET, BFF_TOKEN_KEY_FILE);
 let activeBootstrapTokenHash: string | null = null;
 
 export function initControlledProductionBootstrap(): void {
@@ -192,16 +197,41 @@ export function validateExpressStartupSecurity(): void {
     );
   }
 
-  if (ENV_TOKEN_SECRET) {
-    if (ENV_TOKEN_SECRET.length < 32) {
+  if (ENV_BFF_TOKEN_SECRET) {
+    if (ENV_BFF_TOKEN_SECRET.length < 32) {
       throw new Error(
-        'Production startup aborted: SOC_TOKEN_SECRET must be >= 32 characters.',
+        'Production startup aborted: BFF_TOKEN_SECRET must be >= 32 characters.',
       );
     }
   } else if (FASTAPI_BACKEND_URL) {
     throw new Error(
-      'Production startup aborted: SOC_TOKEN_SECRET must be configured (>= 32 characters) when FASTAPI_BACKEND_URL is enabled.',
+      'Production startup aborted: BFF_TOKEN_SECRET must be configured (>= 32 characters, distinct from SOC_TOKEN_SECRET) when FASTAPI_BACKEND_URL is enabled.',
     );
+  }
+
+  if (ENV_TOKEN_SECRET && ENV_TOKEN_SECRET.length < 32) {
+    throw new Error(
+      'Production startup aborted: SOC_TOKEN_SECRET must be >= 32 characters.',
+    );
+  }
+
+  if (ENV_BFF_TOKEN_SECRET && ENV_TOKEN_SECRET && ENV_BFF_TOKEN_SECRET === ENV_TOKEN_SECRET) {
+    throw new Error(
+      'Production startup aborted: BFF_TOKEN_SECRET must be distinct from SOC_TOKEN_SECRET.',
+    );
+  }
+
+  if (ENV_BFF_TOKEN_SECRET_PREVIOUS) {
+    if (ENV_BFF_TOKEN_SECRET_PREVIOUS.length < 32) {
+      throw new Error(
+        'Production startup aborted: BFF_TOKEN_SECRET_PREVIOUS must be >= 32 characters when configured.',
+      );
+    }
+    if (ENV_TOKEN_SECRET && ENV_BFF_TOKEN_SECRET_PREVIOUS === ENV_TOKEN_SECRET) {
+      throw new Error(
+        'Production startup aborted: BFF_TOKEN_SECRET_PREVIOUS must be distinct from SOC_TOKEN_SECRET.',
+      );
+    }
   }
 
   if (ENV_BOOTSTRAP_TOKEN) {

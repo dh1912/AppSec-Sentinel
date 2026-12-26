@@ -7,13 +7,17 @@ import logging
 
 from fastapi import HTTPException, Request
 import redis.asyncio as redis
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import runtime
 from app.core.config import settings
-from app.core.security import verify_bff_request_signature
+from app.core.db import UserAccountModel
+from app.core.security import VALID_RBAC_ROLES, verify_bff_request_signature
 from app.deps import security_events
 
 logger = logging.getLogger("appsec.api")
+
+_INTERNAL_SERVICE_IDENTITIES = frozenset({"express-ws-bridge", "service", "system"})
 
 
 def _resolve_bff_key_secret(key_id: str | None) -> str:
@@ -40,9 +44,11 @@ async def verify_bff_headers_and_nonce(
     x_bff_signature: str | None,
     x_acting_user: str | None,
     x_acting_role: str | None,
+    x_acting_ver: str | None = None,
     allowed_roles: tuple[str, ...],
+    db: AsyncSession | None = None,
 ) -> dict:
-    """Verify HKDF-SHA256 HMAC signature and enforce single-use nonce in Redis (fail-closed HTTP 503)."""
+    """Verify HKDF-SHA256 HMAC signature, fail-closed Redis nonce, and DB token_version/role."""
     secret = _resolve_bff_key_secret(x_bff_key_id)
     body_sha256: str | None = None
     if request is not None:
@@ -66,6 +72,7 @@ async def verify_bff_headers_and_nonce(
             nonce=x_bff_nonce,
             acting_user=x_acting_user,
             acting_role=x_acting_role,
+            acting_ver=x_acting_ver,
             signature=x_bff_signature,
             max_skew_seconds=30,
         )
@@ -86,7 +93,7 @@ async def verify_bff_headers_and_nonce(
             status_code=401,
             detail="Thiếu hoặc sai chữ ký request từ BFF (X-BFF-* / X-Acting-*).",
         )
-    acting_user, acting_role, clean_nonce, clean_key_id = verified_acting
+    acting_user, acting_role, acting_ver, clean_nonce, clean_key_id = verified_acting
     try:
         nonce_ok = await runtime.redis_client.set(
             f"sentinel:bffnonce:{clean_key_id}:{clean_nonce}",
@@ -114,11 +121,49 @@ async def verify_bff_headers_and_nonce(
             status_code=401,
             detail="Nonce của request BFF đã được sử dụng hoặc hết hiệu lực.",
         )
-    if allowed_roles and acting_role not in allowed_roles:
+
+    effective_role = acting_role
+    if acting_user not in _INTERNAL_SERVICE_IDENTITIES:
+        if db is None:
+            raise HTTPException(
+                status_code=500,
+                detail="Thiếu phiên cơ sở dữ liệu để xác thực tài khoản BFF.",
+            )
+        user_row = await db.get(UserAccountModel, acting_user)
+        is_builtin_admin = acting_user in ("admin", "soc-admin")
+        if user_row is None and not is_builtin_admin:
+            raise HTTPException(
+                status_code=401,
+                detail="Tài khoản không còn tồn tại hoặc đã bị vô hiệu hóa.",
+            )
+        if user_row is not None:
+            db_ver = int(getattr(user_row, "token_version", 1) or 1)
+            if acting_ver != db_ver:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Phiên đăng nhập BFF đã bị thu hồi do thay đổi bảo mật tài khoản.",
+                )
+            db_role = getattr(user_row, "role", None)
+            if not isinstance(db_role, str) or db_role not in VALID_RBAC_ROLES:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Vai trò tài khoản trong cơ sở dữ liệu không hợp lệ.",
+                )
+            effective_role = db_role
+        else:
+            if acting_ver != 1:
+                raise HTTPException(
+                    status_code=401,
+                    detail="Phiên đăng nhập BFF không khớp phiên bản token quản trị mặc định.",
+                )
+            effective_role = "admin"
+
+    if allowed_roles and effective_role not in allowed_roles:
         raise HTTPException(status_code=403, detail="Tài khoản không đủ quyền thực hiện thao tác này.")
     return {
         "sub": acting_user,
-        "role": acting_role,
+        "role": effective_role,
+        "ver": acting_ver,
         "service": True,
         "via": "express-bff",
         "key_id": clean_key_id,

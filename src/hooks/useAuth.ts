@@ -93,6 +93,8 @@ export function useAuth({ onSessionCleared, onToast }: UseAuthOptions) {
         secret?: string;
         otpauthUri?: string;
         otpauth_uri?: string;
+        verifyToken?: string;
+        verify_token?: string;
         error?: string;
       };
       if (!res.ok || !data.secret) {
@@ -101,10 +103,12 @@ export function useAuth({ onSessionCleared, onToast }: UseAuthOptions) {
         );
         return;
       }
+      const nextVerifyToken = data.verifyToken || data.verify_token;
       setEnrollmentState((prev) =>
         prev
           ? {
               ...prev,
+              enrollmentToken: nextVerifyToken || prev.enrollmentToken,
               step: 'verify',
               secret: data.secret,
               otpauthUri: data.otpauthUri || data.otpauth_uri || '',

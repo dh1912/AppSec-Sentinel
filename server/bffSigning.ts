@@ -72,6 +72,7 @@ export function signBffRequest(params: {
   nonce: string;
   actingUser: string;
   actingRole: string;
+  actingVer: string | number;
   keyId: string;
 }): string {
   const canonicalTarget = canonicalizeRequestTarget(params.pathWithQuery);
@@ -83,6 +84,7 @@ export function signBffRequest(params: {
     params.nonce.trim().toLowerCase(),
     params.actingUser.trim(),
     params.actingRole.trim(),
+    String(params.actingVer).trim(),
     params.keyId.trim(),
   ].join('\n');
   return crypto.createHmac('sha256', deriveBffHmacKey(params.serviceToken)).update(canonicalMsg, 'utf8').digest('hex');

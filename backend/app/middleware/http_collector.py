@@ -1,4 +1,5 @@
 import hashlib
+import ipaddress
 import json
 import logging
 import posixpath
@@ -14,6 +15,7 @@ from app.core.db import AsyncSessionLocal, AttackEventModel
 from app.core.security import (
     is_request_https,
     is_trusted_proxy_ip,
+    parse_trusted_networks,
     redact_sensitive_text,
     resolve_trusted_client_ip,
 )
@@ -211,6 +213,38 @@ class HttpSecurityCollectorMiddleware:
             trusted_cidrs=settings.trusted_proxies,
         )
 
+    @staticmethod
+    def _extract_forwarded_client_ip(peer_ip: str, headers: dict[str, str]) -> str | None:
+        """Trích xuất IP client thật từ X-Forwarded-For/X-Real-IP khi peer là proxy tin cậy; trả None nếu là request nội bộ không mang IP client."""
+        if not is_trusted_proxy_ip(peer_ip, settings.trusted_proxies):
+            return None
+        trusted_nets = parse_trusted_networks(settings.trusted_proxies)
+        xff = (headers.get("x-forwarded-for") or "").strip()
+        if xff:
+            hops = [part.strip() for part in xff.split(",") if part.strip()]
+            parsed_hops: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = []
+            for hop in hops:
+                clean = hop[7:] if hop.startswith("::ffff:") else hop
+                try:
+                    parsed_hops.append(ipaddress.ip_address(clean))
+                except ValueError:
+                    parsed_hops = []
+                    break
+            if parsed_hops:
+                for hop_obj in reversed(parsed_hops):
+                    if not any(hop_obj in net for net in trusted_nets):
+                        return str(hop_obj)
+                # Nếu toàn bộ hop nằm trong dải trusted_proxies rộng, vẫn lấy IP client đầu tiên
+                return str(parsed_hops[0])
+        x_real = (headers.get("x-real-ip") or "").strip()
+        if x_real:
+            clean = x_real[7:] if x_real.startswith("::ffff:") else x_real
+            try:
+                return str(ipaddress.ip_address(clean))
+            except ValueError:
+                pass
+        return None
+
     async def __call__(
         self,
         scope: dict[str, Any],
@@ -298,7 +332,11 @@ class HttpSecurityCollectorMiddleware:
                 )
                 return
 
-        source_ip = self._extract_ip_from_headers(peer_ip, headers)
+        forwarded_client_ip = self._extract_forwarded_client_ip(peer_ip, headers)
+        source_ip = forwarded_client_ip or self._extract_ip_from_headers(peer_ip, headers)
+        is_internal_proxy_only = (
+            is_trusted_proxy_ip(peer_ip, settings.trusted_proxies) and forwarded_client_ip is None
+        )
         if is_control_plane_path(path):
             if normalized_path not in ("/api/v1/health", "/api/v1/health/details", "/metrics", "/api/v1/fim-alert"):
                 try:
@@ -385,14 +423,34 @@ class HttpSecurityCollectorMiddleware:
             headers=headers,
         )
 
+        if is_internal_proxy_only:
+            # Miễn quét WAF chỉ cho request nội bộ từ proxy/BFF không mang IP client (WS bridge, snapshot nền)
+            internal_started = False
+
+            async def _internal_send_wrapper(message: dict[str, Any]) -> None:
+                nonlocal internal_started
+                if message.get("type") == "http.response.start":
+                    internal_started = True
+                await send(message)
+
+            try:
+                await self.app(scope, next_receive, _internal_send_wrapper)
+            except _BodyTooLargeError:
+                if not internal_started:
+                    await _send_json_response(
+                        send,
+                        413,
+                        {"detail": "Kích thước dữ liệu vượt quá giới hạn cho phép."},
+                    )
+            return
+
         # Pha 1 (Pre-app): kiểm tra chữ ký SQLi/XSS/Traversal/CMDi/SSRF trước khi chuyển tiếp vào ứng dụng
         sig_finding = None
-        is_proxy_ip = is_trusted_proxy_ip(source_ip, settings.trusted_proxies)
-        exempt = is_proxy_ip
+        exempt = False
         async with AsyncSessionLocal() as db:
             enforcer = FirewallEnforcer(self.redis)
             whitelisted = await enforcer.is_whitelisted(db, source_ip)
-            exempt = whitelisted or is_proxy_ip
+            exempt = whitelisted
             if body_truncated:
                 throttle_key = f"trunc:{source_ip}:{normalized_path}"
                 if _WAF_ERROR_EVENT_LAST.allow(throttle_key, now=time.monotonic()):

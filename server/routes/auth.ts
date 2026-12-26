@@ -24,10 +24,11 @@ import {
   issueBearerToken,
   requireAuth,
   tryRevokeToken,
+  verifyBearerToken,
 } from '../rbac.ts';
 
 interface AuthenticatedRequest extends Request {
-  authPayload?: { sub: string; role: RbacRole; jti: string; exp: number };
+  authPayload?: { sub: string; role: RbacRole; ver: number; jti: string; exp: number };
 }
 
 export function registerAuthRoutes(ctx: RouteContext): void {
@@ -147,6 +148,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
           ok?: boolean;
           username?: string;
           role?: string;
+          token_version?: number;
           detail?: string;
           error?: string;
           enrollment_required?: boolean;
@@ -174,8 +176,12 @@ export function registerAuthRoutes(ctx: RouteContext): void {
           return;
         }
         const resolvedUser = data.username || cleanUser;
-        const token = issueBearerToken(resolvedUser, resolvedRole);
-        res.json({ ok: true, token, username: resolvedUser, role: resolvedRole });
+        const resolvedVer =
+          typeof data.token_version === 'number' && Number.isInteger(data.token_version) && data.token_version >= 1
+            ? data.token_version
+            : 1;
+        const token = issueBearerToken(resolvedUser, resolvedRole, 28800, resolvedVer);
+        res.json({ ok: true, token, username: resolvedUser, role: resolvedRole, token_version: resolvedVer });
         return;
       } catch {
         res.status(502).json({ error: 'Không kết nối được máy chủ xác thực FastAPI.' });
@@ -196,7 +202,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
   }));
 
   type AuthenticatedRequest = Request & {
-    authPayload?: { sub: string; role: RbacRole; exp: number; jti: string };
+    authPayload?: { sub: string; role: RbacRole; ver: number; exp: number; jti: string };
   };
 
   app.post('/api/auth/logout', requireAuth, (req: Request, res: Response) => {
@@ -211,45 +217,48 @@ export function registerAuthRoutes(ctx: RouteContext): void {
   });
 
 
-  const resolveEnrollmentOrSession = async (
+  const resolveEnrollmentOrSession = (
     req: Request,
     res: Response,
-  ): Promise<{ mode: 'bff'; actingUser: { sub: string; role: RbacRole; clientIp: string } } | { mode: 'enrollment'; token: string } | null> => {
-    const body = (req.body || {}) as { enrollmentToken?: string; enrollment_token?: string };
-    const enrollToken =
-      typeof body.enrollmentToken === 'string' && body.enrollmentToken.trim()
-        ? body.enrollmentToken.trim()
-        : typeof body.enrollment_token === 'string' && body.enrollment_token.trim()
-          ? body.enrollment_token.trim()
-          : '';
-    if (enrollToken) {
-      return { mode: 'enrollment', token: enrollToken };
+  ):
+    | { mode: 'bff'; actingUser: { sub: string; role: RbacRole; ver: number; clientIp: string } }
+    | { mode: 'enrollment'; token: string }
+    | null => {
+    const body = (req.body || {}) as {
+      enrollmentToken?: string;
+      enrollment_token?: string;
+      verifyToken?: string;
+      verify_token?: string;
+    };
+    const bodyToken = [body.verifyToken, body.verify_token, body.enrollmentToken, body.enrollment_token]
+      .find((v) => typeof v === 'string' && v.trim().length > 0)
+      ?.trim();
+    if (bodyToken) {
+      return { mode: 'enrollment', token: bodyToken };
     }
     const authHeader = req.headers.authorization;
     if (typeof authHeader === 'string' && authHeader.toLowerCase().startsWith('bearer ')) {
       const candidate = authHeader.slice(7).trim();
-      let handled = false;
-      requireAuth(req, res, () => {
-        handled = true;
-      });
-      if (!handled) {
-        // Fallback: allow FastAPI-issued 2fa_enroll bearer token forwarded via Authorization header
-        if (candidate && FASTAPI_BACKEND_URL && !res.headersSent) {
+      if (candidate) {
+        const claims = verifyBearerToken(candidate);
+        if (claims) {
+          return {
+            mode: 'bff',
+            actingUser: {
+              sub: claims.sub,
+              role: claims.role,
+              ver: claims.ver,
+              clientIp: resolveTrustedIp(req),
+            },
+          };
+        }
+        // Fallback: allow FastAPI-issued 2fa_enroll / 2fa_verify bearer token forwarded via Authorization header
+        if (FASTAPI_BACKEND_URL) {
           return { mode: 'enrollment', token: candidate };
         }
-        return null;
-      }
-      const p = (req as AuthenticatedRequest).authPayload;
-      if (p) {
-        return {
-          mode: 'bff',
-          actingUser: { sub: p.sub, role: p.role, clientIp: resolveTrustedIp(req) },
-        };
       }
     }
-    if (!res.headersSent) {
-      res.status(401).json({ error: 'Yêu cầu xác thực phiên đăng nhập hoặc token ghi danh 2FA.' });
-    }
+    res.status(401).json({ error: 'Yêu cầu xác thực phiên đăng nhập hoặc token ghi danh 2FA.' });
     return null;
   };
 
@@ -258,13 +267,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       res.status(400).json({ error: 'Chế độ mô phỏng không hỗ trợ thiết lập TOTP trên máy chủ.' });
       return;
     }
-    const body = (req.body || {}) as { currentCode?: string; current_code?: string; enrollmentToken?: string; enrollment_token?: string };
-    const rawEnroll =
-      typeof body.enrollmentToken === 'string' && body.enrollmentToken.trim()
-        ? body.enrollmentToken.trim()
-        : typeof body.enrollment_token === 'string' && body.enrollment_token.trim()
-          ? body.enrollment_token.trim()
-          : '';
+    const body = (req.body || {}) as { currentCode?: string; current_code?: string };
     const currentCode =
       typeof body.currentCode === 'string'
         ? body.currentCode.trim()
@@ -274,44 +277,32 @@ export function registerAuthRoutes(ctx: RouteContext): void {
     const clientIp = resolveTrustedIp(req);
     const payload = currentCode ? JSON.stringify({ current_code: currentCode }) : JSON.stringify({});
 
+    const authCtx = resolveEnrollmentOrSession(req, res);
+    if (!authCtx) return;
+
     let resp: globalThis.Response;
     try {
-      if (rawEnroll) {
+      if (authCtx.mode === 'enrollment') {
         resp = await fetch(`${FASTAPI_BACKEND_URL}/api/v1/auth/2fa/setup`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${rawEnroll}`,
+            Authorization: `Bearer ${authCtx.token}`,
             'X-Forwarded-For': clientIp,
             'X-Real-IP': clientIp,
           },
           body: payload,
         });
       } else {
-        const authCtx = await resolveEnrollmentOrSession(req, res);
-        if (!authCtx) return;
-        if (authCtx.mode === 'enrollment') {
-          resp = await fetch(`${FASTAPI_BACKEND_URL}/api/v1/auth/2fa/setup`, {
+        resp = await ctx.callFastApi(
+          '/api/v1/auth/2fa/setup',
+          {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authCtx.token}`,
-              'X-Forwarded-For': clientIp,
-              'X-Real-IP': clientIp,
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: payload,
-          });
-        } else {
-          resp = await ctx.callFastApi(
-            '/api/v1/auth/2fa/setup',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: payload,
-            },
-            authCtx.actingUser,
-          );
-        }
+          },
+          authCtx.actingUser,
+        );
       }
     } catch {
       res.status(502).json({ error: 'Không kết nối được máy chủ xác thực FastAPI.' });
@@ -323,6 +314,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       secret?: string;
       otpauth_uri?: string;
       totp_enabled?: boolean;
+      verify_token?: string;
       detail?: string;
       error?: string;
     };
@@ -336,6 +328,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       otpauth_uri: data.otpauth_uri,
       otpauthUri: data.otpauth_uri,
       totp_enabled: Boolean(data.totp_enabled),
+      ...(data.verify_token ? { verify_token: data.verify_token, verifyToken: data.verify_token } : {}),
     });
   }));
 
@@ -344,59 +337,41 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       res.status(400).json({ error: 'Chế độ mô phỏng không hỗ trợ xác minh TOTP trên máy chủ.' });
       return;
     }
-    const body = (req.body || {}) as { code?: string; enrollmentToken?: string; enrollment_token?: string };
+    const body = (req.body || {}) as { code?: string };
     const code = typeof body.code === 'string' ? body.code.trim() : '';
-    if (!/^\d{6}$/.test(code)) {
+    if (!/^[0-9]{6}$/.test(code)) {
       res.status(400).json({ error: 'Mã TOTP phải gồm đúng 6 chữ số.' });
       return;
     }
-    const rawEnroll =
-      typeof body.enrollmentToken === 'string' && body.enrollmentToken.trim()
-        ? body.enrollmentToken.trim()
-        : typeof body.enrollment_token === 'string' && body.enrollment_token.trim()
-          ? body.enrollment_token.trim()
-          : '';
     const clientIp = resolveTrustedIp(req);
     const payload = JSON.stringify({ code });
 
+    const authCtx = resolveEnrollmentOrSession(req, res);
+    if (!authCtx) return;
+
     let resp: globalThis.Response;
     try {
-      if (rawEnroll) {
+      if (authCtx.mode === 'enrollment') {
         resp = await fetch(`${FASTAPI_BACKEND_URL}/api/v1/auth/2fa/verify`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${rawEnroll}`,
+            Authorization: `Bearer ${authCtx.token}`,
             'X-Forwarded-For': clientIp,
             'X-Real-IP': clientIp,
           },
           body: payload,
         });
       } else {
-        const authCtx = await resolveEnrollmentOrSession(req, res);
-        if (!authCtx) return;
-        if (authCtx.mode === 'enrollment') {
-          resp = await fetch(`${FASTAPI_BACKEND_URL}/api/v1/auth/2fa/verify`, {
+        resp = await ctx.callFastApi(
+          '/api/v1/auth/2fa/verify',
+          {
             method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${authCtx.token}`,
-              'X-Forwarded-For': clientIp,
-              'X-Real-IP': clientIp,
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: payload,
-          });
-        } else {
-          resp = await ctx.callFastApi(
-            '/api/v1/auth/2fa/verify',
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: payload,
-            },
-            authCtx.actingUser,
-          );
-        }
+          },
+          authCtx.actingUser,
+        );
       }
     } catch {
       res.status(502).json({ error: 'Không kết nối được máy chủ xác thực FastAPI.' });
@@ -409,6 +384,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       recovery_codes?: string[];
       username?: string;
       role?: string;
+      token_version?: number;
       detail?: string;
       error?: string;
     };
@@ -418,8 +394,12 @@ export function registerAuthRoutes(ctx: RouteContext): void {
     }
     const resolvedRole = (data.role || 'viewer') as RbacRole;
     const resolvedUser = data.username || 'admin';
+    const resolvedVer =
+      typeof data.token_version === 'number' && Number.isInteger(data.token_version) && data.token_version >= 1
+        ? data.token_version
+        : 1;
     const sessionToken = VALID_RBAC_ROLES.has(resolvedRole)
-      ? issueBearerToken(resolvedUser, resolvedRole)
+      ? issueBearerToken(resolvedUser, resolvedRole, 28800, resolvedVer)
       : undefined;
     res.json({
       ok: true,
@@ -427,7 +407,7 @@ export function registerAuthRoutes(ctx: RouteContext): void {
       totpEnabled: Boolean(data.totp_enabled),
       recovery_codes: data.recovery_codes || [],
       recoveryCodes: data.recovery_codes || [],
-      ...(sessionToken ? { token: sessionToken, username: resolvedUser, role: resolvedRole } : {}),
+      ...(sessionToken ? { token: sessionToken, username: resolvedUser, role: resolvedRole, token_version: resolvedVer } : {}),
     });
   }));
 

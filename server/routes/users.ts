@@ -1,9 +1,7 @@
 import type { Request, Response } from 'express';
 import type { RouteContext } from './types.ts';
-import { type RbacRole, VALID_RBAC_ROLES, asyncHandler, requireAdmin } from '../rbac.ts';
+import { type RbacRole, USERNAME_RE, VALID_RBAC_ROLES, asyncHandler, requireAdmin, safePathSegment } from '../rbac.ts';
 import { FASTAPI_BACKEND_URL } from '../config.ts';
-
-const USERNAME_RE = /^[a-zA-Z0-9._-]{2,64}$/;
 
 export function registerUserRoutes(ctx: RouteContext): void {
   const { app } = ctx;
@@ -76,11 +74,11 @@ export function registerUserRoutes(ctx: RouteContext): void {
       res.status(400).json({ error: 'Quản lý người dùng yêu cầu kết nối FastAPI backend.' });
       return;
     }
-    const username = (req.params.username || '').trim();
+    const username = safePathSegment(req.params.username, { maxLength: 64 });
     const role = (typeof (req.body as { role?: string })?.role === 'string'
       ? (req.body as { role: string }).role.trim()
       : '') as RbacRole;
-    if (!USERNAME_RE.test(username)) {
+    if (!username || !USERNAME_RE.test(username)) {
       res.status(400).json({ error: 'Tên người dùng không hợp lệ.' });
       return;
     }
@@ -114,11 +112,11 @@ export function registerUserRoutes(ctx: RouteContext): void {
       res.status(400).json({ error: 'Quản lý người dùng yêu cầu kết nối FastAPI backend.' });
       return;
     }
-    const username = (req.params.username || '').trim();
+    const username = safePathSegment(req.params.username, { maxLength: 64 });
     const password = typeof (req.body as { password?: string })?.password === 'string'
       ? (req.body as { password: string }).password.trim()
       : '';
-    if (!USERNAME_RE.test(username)) {
+    if (!username || !USERNAME_RE.test(username)) {
       res.status(400).json({ error: 'Tên người dùng không hợp lệ.' });
       return;
     }
@@ -152,8 +150,8 @@ export function registerUserRoutes(ctx: RouteContext): void {
       res.status(400).json({ error: 'Quản lý người dùng yêu cầu kết nối FastAPI backend.' });
       return;
     }
-    const username = (req.params.username || '').trim();
-    if (!USERNAME_RE.test(username)) {
+    const username = safePathSegment(req.params.username, { maxLength: 64 });
+    if (!username || !USERNAME_RE.test(username)) {
       res.status(400).json({ error: 'Tên người dùng không hợp lệ.' });
       return;
     }

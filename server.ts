@@ -293,6 +293,10 @@ async function callFastApi(
     if (FASTAPI_SERVICE_TOKEN) {
       const actingSub = (actingUser?.sub || 'express-ws-bridge').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64) || 'express-ws-bridge';
       const actingRole: RbacRole = actingUser?.role && VALID_RBAC_ROLES.has(actingUser.role) ? actingUser.role : 'viewer';
+      const actingVer =
+        typeof actingUser?.ver === 'number' && Number.isInteger(actingUser.ver) && actingUser.ver >= 1
+          ? actingUser.ver
+          : 1;
       const ts = Math.floor(Date.now() / 1000);
       const nonce = crypto.randomBytes(16).toString('hex');
       const method = (init.method || 'GET').toUpperCase();
@@ -305,6 +309,7 @@ async function callFastApi(
         nonce,
         actingUser: actingSub,
         actingRole,
+        actingVer,
         keyId: FASTAPI_SERVICE_KEY_ID,
       });
       headers['X-BFF-Key-Id'] = FASTAPI_SERVICE_KEY_ID;
@@ -313,6 +318,7 @@ async function callFastApi(
       headers['X-BFF-Signature'] = sig;
       headers['X-Acting-User'] = actingSub;
       headers['X-Acting-Role'] = actingRole;
+      headers['X-Acting-Ver'] = String(actingVer);
     }
     if (actingUser?.clientIp && !headers['X-Forwarded-For'] && !headers['x-forwarded-for']) {
       headers['X-Forwarded-For'] = actingUser.clientIp;
@@ -412,8 +418,8 @@ async function startServer() {
   });
 
   const getActingUser = (req: Request): ActingUser | undefined => {
-    const p = (req as Request & { authPayload?: { sub: string; role: RbacRole } }).authPayload;
-    return p ? { sub: p.sub, role: p.role, clientIp: resolveTrustedIp(req) } : undefined;
+    const p = (req as Request & { authPayload?: { sub: string; role: RbacRole; ver?: number } }).authPayload;
+    return p ? { sub: p.sub, role: p.role, ver: p.ver, clientIp: resolveTrustedIp(req) } : undefined;
   };
 
   const routeCtx = {

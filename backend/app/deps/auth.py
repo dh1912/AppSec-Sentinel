@@ -31,6 +31,10 @@ from app.deps.state import (
     auth_user_attempts_fallback,
     login_failures_fallback,
     revoked_tokens_fallback,
+    twofa_attempts_fallback,
+    twofa_failures_fallback,
+    twofa_lockouts_fallback,
+    twofa_strikes_fallback,
 )
 
 logger = logging.getLogger("appsec.api")
@@ -399,7 +403,171 @@ async def _clear_login_failures(username: str, client_ip: str = "") -> None:
     account_strikes_fallback.pop(pair_key, None)
 
 
-def require_role(*allowed_roles: str, allow_enrollment_scope: bool = False):
+async def _enforce_2fa_rate_limit(
+    username: str,
+    client_ip: str = "",
+    *,
+    db: AsyncSession | None = None,
+    action: str = "auth_2fa",
+    user_role: str = "viewer",
+) -> None:
+    """Rate limit 2FA setup/verify requests per (username, IP) using dedicated Redis keys and audit logging."""
+    clean_user = (username or "").strip().lower() or "unknown"
+    ip_scope = client_ip or "unknown"
+    user_hash = hashlib.sha256(clean_user.encode("utf-8")).hexdigest()[:16]
+    bucket_id = f"{user_hash}:{ip_scope}"
+    limit = max(1, int(getattr(settings, "auth_rate_limit_per_user_per_min", 10)))
+    now = time.time()
+    key = f"sentinel:ratelimit:2fa:{bucket_id}"
+    exceeded = False
+    try:
+        member = f"{now}:{secrets.token_hex(4)}"
+        allowed = await runtime.redis_client.eval(
+            RATE_LIMIT_LUA,
+            1,
+            key,
+            str(now),
+            str(now - 60.0),
+            str(limit),
+            member,
+            "65",
+        )
+        if not int(allowed):
+            exceeded = True
+    except redis.RedisError as exc:
+        logger.warning("Redis 2FA rate limit fallback activated for hash=%s: %s", user_hash, exc)
+        async with auth_fallback_lock:
+            cutoff = now - 60.0
+            for k in list(twofa_attempts_fallback.keys()):
+                fresh = [ts for ts in twofa_attempts_fallback[k] if ts >= cutoff]
+                if fresh:
+                    twofa_attempts_fallback[k] = fresh
+                else:
+                    twofa_attempts_fallback.pop(k, None)
+            recent = [ts for ts in twofa_attempts_fallback.get(bucket_id, []) if ts >= cutoff]
+            if len(recent) >= limit:
+                exceeded = True
+            else:
+                recent.append(now)
+                twofa_attempts_fallback[bucket_id] = recent
+    if exceeded:
+        if db is not None:
+            await security_events._write_audit_log(
+                db,
+                actor=username or "unknown",
+                actor_role=user_role,
+                action=f"{action}_rate_limited",
+                target=username or "unknown",
+                ip_address=client_ip,
+                outcome="denied",
+            )
+        raise HTTPException(
+            status_code=429,
+            detail="Quá nhiều yêu cầu xác thực 2FA. Vui lòng thử lại sau 1 phút.",
+        )
+
+
+async def _check_2fa_lockout(username: str, client_ip: str = "") -> None:
+    clean_user = (username or "").strip().lower() or "unknown"
+    ip_scope = client_ip or "unknown"
+    lock_key = f"sentinel:lockout:2fa:{clean_user}:{ip_scope}"
+    try:
+        if await runtime.redis_client.exists(lock_key):
+            raise HTTPException(
+                status_code=423,
+                detail="Thao tác 2FA tạm thời bị khóa do nhập sai quá nhiều lần. Vui lòng thử lại sau.",
+            )
+        return
+    except redis.RedisError as exc:
+        if settings.fail_closed_on_redis_error:
+            raise HTTPException(
+                status_code=503,
+                detail="Dịch vụ kiểm tra khóa 2FA tạm thời gián đoạn (Redis không khả dụng).",
+            ) from exc
+        now = time.time()
+        _prune_expiring_dict(twofa_lockouts_fallback, runtime.MAX_FALLBACK_RATE_BUCKETS, now)
+        if twofa_lockouts_fallback.get(f"{clean_user}:{ip_scope}", 0.0) > now:
+            raise HTTPException(
+                status_code=423,
+                detail="Thao tác 2FA tạm thời bị khóa do nhập sai quá nhiều lần. Vui lòng thử lại sau.",
+            )
+
+
+async def _record_2fa_failure(
+    username: str,
+    client_ip: str = "",
+    *,
+    db: AsyncSession | None = None,
+    action: str = "auth_2fa",
+    user_role: str = "viewer",
+) -> bool:
+    """Record a failed 2FA verification attempt; returns True when lockout threshold is reached."""
+    clean_user = (username or "").strip().lower() or "unknown"
+    ip_scope = client_ip or "unknown"
+    threshold = max(1, settings.account_lockout_threshold)
+    base_lock_seconds = max(60, settings.account_lockout_minutes * 60)
+    pair_key = f"{clean_user}:{ip_scope}"
+    fail_key = f"sentinel:2fafail:{pair_key}"
+    lock_key = f"sentinel:lockout:2fa:{pair_key}"
+    strike_key = f"sentinel:2fastrikes:{pair_key}"
+    locked_now = False
+    try:
+        count = int(await runtime.redis_client.incr(fail_key))
+        await runtime.redis_client.expire(fail_key, base_lock_seconds)
+        if count >= threshold:
+            strikes = int(await runtime.redis_client.incr(strike_key))
+            await runtime.redis_client.expire(strike_key, 86400)
+            exp_ttl = min(3600, base_lock_seconds * (2 ** min(max(0, strikes - 1), 3)))
+            await runtime.redis_client.setex(lock_key, exp_ttl, "1")
+            locked_now = True
+    except redis.RedisError:
+        now = time.time()
+        async with auth_fallback_lock:
+            recent = [ts for ts in twofa_failures_fallback.get(pair_key, []) if ts >= now - base_lock_seconds]
+            recent.append(now)
+            twofa_failures_fallback[pair_key] = recent
+            if len(recent) >= threshold:
+                twofa_strikes_fallback[pair_key] += 1
+                exp_ttl = min(3600, base_lock_seconds * (2 ** min(twofa_strikes_fallback[pair_key] - 1, 3)))
+                _prune_expiring_dict(twofa_lockouts_fallback, runtime.MAX_FALLBACK_RATE_BUCKETS, now)
+                twofa_lockouts_fallback[pair_key] = now + exp_ttl
+                locked_now = True
+    if locked_now and db is not None:
+        await security_events._write_audit_log(
+            db,
+            actor=username or "unknown",
+            actor_role=user_role,
+            action=f"{action}_lockout",
+            target=username or "unknown",
+            ip_address=client_ip,
+            outcome="denied",
+        )
+    return locked_now
+
+
+async def _clear_2fa_failures(username: str, client_ip: str = "") -> None:
+    clean_user = (username or "").strip().lower() or "unknown"
+    ip_scope = client_ip or "unknown"
+    pair_key = f"{clean_user}:{ip_scope}"
+    try:
+        await runtime.redis_client.delete(
+            f"sentinel:2fafail:{pair_key}",
+            f"sentinel:lockout:2fa:{pair_key}",
+            f"sentinel:2fastrikes:{pair_key}",
+        )
+    except redis.RedisError:
+        pass
+    twofa_failures_fallback.pop(pair_key, None)
+    twofa_lockouts_fallback.pop(pair_key, None)
+    twofa_strikes_fallback.pop(pair_key, None)
+
+
+def require_role(
+    *allowed_roles: str,
+    allow_enrollment_scope: bool = False,
+    allowed_scopes: tuple[str, ...] = (),
+):
+    effective_allowed_scopes = allowed_scopes or (("2fa_enroll", "2fa_verify") if allow_enrollment_scope else ())
     async def _dependency(
         request: Request = None,  # type: ignore[assignment]
         authorization: str | None = Header(default=None),
@@ -410,6 +578,7 @@ def require_role(*allowed_roles: str, allow_enrollment_scope: bool = False):
         x_bff_signature: str | None = Header(default=None),
         x_acting_user: str | None = Header(default=None),
         x_acting_role: str | None = Header(default=None),
+        x_acting_ver: str | None = Header(default=None),
         db: AsyncSession = Depends(get_db),
     ) -> dict:
         req_method = request.method if request is not None else "GET"
@@ -449,7 +618,9 @@ def require_role(*allowed_roles: str, allow_enrollment_scope: bool = False):
                 x_bff_signature=x_bff_signature,
                 x_acting_user=x_acting_user,
                 x_acting_role=x_acting_role,
+                x_acting_ver=x_acting_ver,
                 allowed_roles=allowed_roles,
+                db=db,
             )
 
         token = _extract_bearer_token(authorization)
@@ -468,10 +639,11 @@ def require_role(*allowed_roles: str, allow_enrollment_scope: bool = False):
         if not isinstance(raw_role, str) or raw_role not in VALID_RBAC_ROLES:
             raise HTTPException(status_code=401, detail="Token thiếu hoặc sai thông tin vai trò (role).")
 
-        if payload.get("scope") == "2fa_enroll" and not allow_enrollment_scope:
+        token_scope = payload.get("scope")
+        if token_scope is not None and token_scope not in effective_allowed_scopes:
             raise HTTPException(
                 status_code=403,
-                detail="Token ghi danh 2FA chỉ được phép sử dụng cho bước thiết lập và xác minh 2FA.",
+                detail="Token ghi danh 2FA chỉ được phép sử dụng cho bước thiết lập/xác minh 2FA tương ứng.",
             )
 
         effective_role = raw_role
@@ -506,6 +678,12 @@ require_admin_auth = require_role("admin")
 require_analyst_auth = require_role("analyst", "admin")
 require_viewer_auth = require_role("viewer", "analyst", "admin")
 require_enrollment_or_viewer_auth = require_role("viewer", "analyst", "admin", allow_enrollment_scope=True)
+require_enrollment_setup_or_viewer_auth = require_role(
+    "viewer", "analyst", "admin", allowed_scopes=("2fa_enroll",)
+)
+require_enrollment_verify_or_viewer_auth = require_role(
+    "viewer", "analyst", "admin", allowed_scopes=("2fa_enroll", "2fa_verify")
+)
 
 
 async def require_fim_or_admin_auth(
@@ -514,7 +692,12 @@ async def require_fim_or_admin_auth(
     authorization: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> str:
-    if isinstance(x_fim_token, str) and hmac.compare_digest(x_fim_token.strip(), settings.fim_agent_token):
+    expected_fim = (settings.fim_agent_token or "").strip()
+    if (
+        expected_fim
+        and isinstance(x_fim_token, str)
+        and hmac.compare_digest(x_fim_token.strip().encode("utf-8"), expected_fim.encode("utf-8"))
+    ):
         token_digest = hashlib.sha256(x_fim_token.strip().encode("utf-8")).hexdigest()[:12]
         return f"fim:{token_digest}"
     if isinstance(authorization, str) and authorization:
@@ -528,6 +711,7 @@ async def require_fim_or_admin_auth(
             x_bff_signature=None,
             x_acting_user=None,
             x_acting_role=None,
+            x_acting_ver=None,
             db=db,
         )
         return "admin"

@@ -606,7 +606,123 @@ class MiddlewareDetectorRegressionTests(BaseSecurityTestCase):
             self.assertEqual(downstream_called, 1)
             mock_block_detect.assert_not_awaited()
 
+    async def test_item5_proxy_with_xff_scanned_and_blocked_internal_proxy_only_exempt(self):
+        """Item 5b: trusted proxy with X-Forwarded-For client IP MUST be scanned/blocked using the client IP; only internal requests without client IP are exempt."""
+        from app.core.db import DetectionRuleModel
 
+        redis_mock = MagicMock()
+        redis_mock.exists = AsyncMock(return_value=0)
+        redis_mock.publish = AsyncMock(return_value=1)
+        pipe = MagicMock()
+        pipe.zremrangebyscore = MagicMock(return_value=pipe)
+        pipe.zadd = MagicMock(return_value=pipe)
+        pipe.zcard = MagicMock(return_value=pipe)
+        pipe.expire = MagicMock(return_value=pipe)
+        pipe.execute = AsyncMock(return_value=[0, 1, 1, True])
+        redis_mock.pipeline = MagicMock(return_value=pipe)
+
+        rule_sqli = DetectionRuleModel(
+            id="RULE-SQLI-01",
+            name="SQLi Item 5",
+            attack_type="SQLi",
+            mechanism="Regex",
+            severity="Critical",
+            enabled=True,
+            auto_block=True,
+            block_request=True,
+            mode="enforce",
+            threshold_value=1,
+            window_seconds=60,
+            block_ttl_minutes=60,
+            anomaly_threshold=5,
+        )
+        db = MagicMock()
+        scalars_mock = MagicMock()
+        scalars_mock.all = MagicMock(return_value=[rule_sqli])
+        exec_res = MagicMock()
+        exec_res.scalars = MagicMock(return_value=scalars_mock)
+        db.execute = AsyncMock(return_value=exec_res)
+        db.add = MagicMock()
+        db.commit = AsyncMock()
+        db_ctx = MagicMock()
+        db_ctx.__aenter__ = AsyncMock(return_value=db)
+        db_ctx.__aexit__ = AsyncMock(return_value=False)
+
+        downstream_called = 0
+
+        async def ok_app(_scope, receive, send):
+            nonlocal downstream_called
+            downstream_called += 1
+            await receive()
+            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send({"type": "http.response.body", "body": b'{"ok":true}', "more_body": False})
+
+        mw = HttpSecurityCollectorMiddleware(app=ok_app, redis_client=redis_mock)
+        old_proxies = list(settings.trusted_proxies)
+        try:
+            # Even with a broad CIDR, a forwarded client IP inside or outside it MUST be scanned & blocked
+            settings.trusted_proxies = ["172.28.0.0/16"]
+            invalidate_rules_cache()
+
+            # 1. Proxy forwarding external client IP via X-Forwarded-For -> 403 and block_ip called with 203.0.113.55
+            proxied_external_scope = {
+                "type": "http",
+                "method": "GET",
+                "path": "/search",
+                "query_string": b"q=1'%20UNION%20SELECT%201,2--",
+                "scheme": "http",
+                "client": ("172.28.0.13", 5555),
+                "headers": [(b"x-forwarded-for", b"203.0.113.55, 172.28.0.13")],
+            }
+            with (
+                patch("app.middleware.http_collector.AsyncSessionLocal", return_value=db_ctx),
+                patch("app.middleware.http_collector.FirewallEnforcer.is_whitelisted", AsyncMock(return_value=False)),
+                patch("app.middleware.http_collector.FirewallEnforcer.block_ip", AsyncMock(return_value=(True, None, "blocked"))) as mock_block_ext,
+                patch("app.middleware.http_collector.DetectionEngine.update_event_block_status", AsyncMock()),
+            ):
+                status_ext, _ = await self._call_asgi(mw, proxied_external_scope, [b""])
+                self.assertEqual(status_ext, 403)
+                self.assertEqual(downstream_called, 0)
+                mock_block_ext.assert_awaited_once()
+                self.assertEqual(mock_block_ext.call_args.kwargs["ip"], "203.0.113.55")
+
+            # 2. Proxy forwarding client IP that happens to lie inside trusted CIDR -> STILL scanned & blocked (403)
+            proxied_internal_client_scope = {
+                "type": "http",
+                "method": "GET",
+                "path": "/search",
+                "query_string": b"q=1'%20UNION%20SELECT%201,2--",
+                "scheme": "http",
+                "client": ("172.28.0.13", 5556),
+                "headers": [(b"x-forwarded-for", b"172.28.0.99")],
+            }
+            with (
+                patch("app.middleware.http_collector.AsyncSessionLocal", return_value=db_ctx),
+                patch("app.middleware.http_collector.FirewallEnforcer.is_whitelisted", AsyncMock(return_value=False)),
+                patch("app.middleware.http_collector.FirewallEnforcer.block_ip", AsyncMock(return_value=(False, None, "trusted_proxy_protected"))),
+                patch("app.middleware.http_collector.DetectionEngine.update_event_block_status", AsyncMock()),
+            ):
+                status_int_client, _ = await self._call_asgi(mw, proxied_internal_client_scope, [b""])
+                self.assertEqual(status_int_client, 403)
+                self.assertEqual(downstream_called, 0)
+
+            # 3. Internal proxy-originated call WITHOUT X-Forwarded-For / X-Real-IP -> exempt from scanning (200)
+            internal_only_scope = {
+                "type": "http",
+                "method": "GET",
+                "path": "/internal-probe",
+                "query_string": b"q=1'%20UNION%20SELECT%201,2--",
+                "scheme": "http",
+                "client": ("172.28.0.14", 5557),
+                "headers": [],
+            }
+            with patch("app.middleware.http_collector.DetectionEngine.inspect_signatures", AsyncMock()) as mock_inspect:
+                status_internal, _ = await self._call_asgi(mw, internal_only_scope, [b""])
+                self.assertEqual(status_internal, 200)
+                self.assertEqual(downstream_called, 1)
+                mock_inspect.assert_not_awaited()
+        finally:
+            settings.trusted_proxies = old_proxies
 
 
 if __name__ == "__main__":

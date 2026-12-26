@@ -1,3 +1,8 @@
+# Prometheus scrape note:
+# /metrics and /api/v1/health/details no longer trust private/loopback IPs without auth.
+# Configure Prometheus scrape_configs / blackbox_exporter with header:
+#   X-Metrics-Token: <METRICS_TOKEN>
+# (or a signed BFF viewer request / viewer+ Bearer token).
 groups:
   - name: appsec_sentinel_waf
     interval: 30s
@@ -44,4 +49,4 @@ groups:
           service: appsec-sentinel
         annotations:
           summary: "AppSec Sentinel API, PostgreSQL, or Redis health check failed"
-          description: "Target /api/v1/health/details or sentinel-api scrape target is unhealthy (degraded Postgres/Redis/FIM)."
+          description: "Target /api/v1/health/details or sentinel-api scrape target is unhealthy (degraded Postgres/Redis/FIM or missing X-Metrics-Token)."

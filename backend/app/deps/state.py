@@ -86,14 +86,21 @@ auth_user_attempts_fallback: dict[str, list[float]] = defaultdict(list)
 login_failures_fallback: dict[str, list[float]] = defaultdict(list)
 account_lockouts_fallback: dict[str, float] = {}
 account_strikes_fallback: dict[str, int] = defaultdict(int)
+twofa_attempts_fallback: dict[str, list[float]] = defaultdict(list)
+twofa_failures_fallback: dict[str, list[float]] = defaultdict(list)
+twofa_lockouts_fallback: dict[str, float] = {}
+twofa_strikes_fallback: dict[str, int] = defaultdict(int)
 audit_login_throttle_fallback: dict[str, float] = {}
 audit_login_suppressed_fallback: dict[str, int] = defaultdict(int)
 auth_fallback_lock = asyncio.Lock()
 vuln_scan_lock = asyncio.Lock()
 
 
+USERNAME_RE = r"^\.*[a-zA-Z0-9_-][a-zA-Z0-9._-]*$"
+
+
 class AuthCredentialsRequest(BaseModel):
-    username: str = Field(default="admin", min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
+    username: str = Field(default="admin", min_length=2, max_length=64, pattern=USERNAME_RE)
     password: str = Field(..., min_length=6, max_length=128)
     totp_code: str | None = Field(default=None, max_length=32)
 
@@ -108,7 +115,7 @@ class AuthCredentialsRequest(BaseModel):
 
 
 class UserCreateRequest(BaseModel):
-    username: str = Field(..., min_length=3, max_length=64, pattern=r"^[a-zA-Z0-9._-]+$")
+    username: str = Field(..., min_length=3, max_length=64, pattern=USERNAME_RE)
     password: str = Field(..., min_length=10, max_length=128)
     role: Literal["viewer", "analyst", "admin"] = "analyst"
 
@@ -131,7 +138,7 @@ class TotpSetupRequest(BaseModel):
 
 
 class TotpVerifyRequest(BaseModel):
-    code: str = Field(..., pattern=r"^\d{6}$")
+    code: str = Field(..., pattern=r"^[0-9]{6}$")
 
 
 class IngestRequest(BaseModel):

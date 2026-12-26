@@ -184,6 +184,7 @@ jobs:
       SOC_ADMIN_PASSWORD: ci_admin_password_2026
       SOC_TOKEN_SECRET: ci_token_secret_at_least_32_characters_long_2026
       FIM_AGENT_TOKEN: ci_fim_token_at_least_16_chars
+      METRICS_TOKEN: ci_metrics_token_at_least_16_chars
       BFF_SERVICE_TOKEN: ci_bff_service_token_at_least_32_chars_2026
       TOTP_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
       REQUIRE_HTTPS_IN_PRODUCTION: "false"
@@ -253,7 +254,10 @@ jobs:
           REDIS_PASSWORD: ci_redis_password_2026
           SOC_ADMIN_PASSWORD: ci_admin_password_2026
           SOC_TOKEN_SECRET: ci_token_secret_at_least_32_characters_long_2026
+          BFF_TOKEN_SECRET: ci_bff_token_secret_distinct_at_least_32_chars_2026
           FIM_AGENT_TOKEN: ci_fim_token_at_least_16_chars
+          METRICS_TOKEN: ci_metrics_token_at_least_16_chars
+          BFF_SERVICE_TOKEN: ci_bff_service_token_at_least_32_chars_2026
           TOTP_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
         run: docker compose -f backend/docker-compose.yml config -q
       - name: Build FastAPI backend Docker image

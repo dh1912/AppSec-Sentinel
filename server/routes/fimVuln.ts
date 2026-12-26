@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import type { RouteContext } from './types.ts';
 import type { FimFileEntry } from '../../src/types.ts';
 import { FASTAPI_BACKEND_URL } from '../config.ts';
-import { asyncHandler, requireAdmin, requireAnalyst } from '../rbac.ts';
+import { asyncHandler, requireAdmin, requireAnalyst, safePathSegment } from '../rbac.ts';
 import { broadcast } from '../sse.ts';
 import { computeSnapshot, generateUniqueId, saveState, sha256, state } from '../simulation.ts';
 
@@ -102,6 +102,11 @@ export function registerFimVulnRoutes(ctx: RouteContext): void {
   }));
 
   app.post('/api/fim/:id/restore', ...requireAdmin, asyncHandler(async (req: Request, res: Response) => {
+    const fimId = safePathSegment(req.params.id);
+    if (!fimId) {
+      res.status(400).json({ error: 'Mã tệp FIM không hợp lệ.' });
+      return;
+    }
     const { mode } = req.body as {
       mode?: 'recheck_file' | 'accept_new_baseline' | 'restore_baseline' | 'reset_simulation';
     };
@@ -110,7 +115,7 @@ export function registerFimVulnRoutes(ctx: RouteContext): void {
 
     if (ctx.getActiveDataMode() === 'fastapi' && FASTAPI_BACKEND_URL) {
       try {
-        const resp = await ctx.callFastApi(`/api/v1/fim/${encodeURIComponent(req.params.id)}/restore`, {
+        const resp = await ctx.callFastApi(`/api/v1/fim/${encodeURIComponent(fimId)}/restore`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ mode: normalizedMode }),
@@ -136,7 +141,7 @@ export function registerFimVulnRoutes(ctx: RouteContext): void {
       }
     }
 
-    const file = state.fimFiles.find((f) => f.id === req.params.id);
+    const file = state.fimFiles.find((f) => f.id === fimId);
     if (!file) {
       res.status(404).json({ error: 'Không tìm thấy tệp FIM.' });
       return;
@@ -212,10 +217,15 @@ export function registerFimVulnRoutes(ctx: RouteContext): void {
   }));
 
   app.patch('/api/vulns/:id', ...requireAnalyst, asyncHandler(async (req: Request, res: Response) => {
+    const vulnId = safePathSegment(req.params.id);
+    if (!vulnId) {
+      res.status(400).json({ error: 'Mã lỗ hổng không hợp lệ.' });
+      return;
+    }
     const actingUser = ctx.getActingUser(req);
     if (ctx.getActiveDataMode() === 'fastapi' && FASTAPI_BACKEND_URL) {
       try {
-        const resp = await ctx.callFastApi(`/api/v1/vulns/${encodeURIComponent(req.params.id)}`, {
+        const resp = await ctx.callFastApi(`/api/v1/vulns/${encodeURIComponent(vulnId)}`, {
           method: 'PATCH',
         }, actingUser);
         const data = (await resp.json().catch(() => ({}))) as { detail?: string; error?: string; [k: string]: unknown };
@@ -233,7 +243,7 @@ export function registerFimVulnRoutes(ctx: RouteContext): void {
         return;
       }
     }
-    const vuln = state.vulns.find((v) => v.id === req.params.id);
+    const vuln = state.vulns.find((v) => v.id === vulnId);
     if (!vuln) {
       res.status(404).json({ error: 'Không tìm thấy lỗ hổng.' });
       return;

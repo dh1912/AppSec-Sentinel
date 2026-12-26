@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import type { RouteContext } from './types.ts';
 import type { EnforcementLayer } from '../../src/types.ts';
 import { FASTAPI_BACKEND_URL } from '../config.ts';
-import { asyncHandler, requireAdmin } from '../rbac.ts';
+import { asyncHandler, requireAdmin, safePathSegment } from '../rbac.ts';
 import { broadcast } from '../sse.ts';
 import { applyBlockIp, computeSnapshot, expireBlockedIps, saveState, state } from '../simulation.ts';
 
@@ -78,10 +78,8 @@ export function registerFirewallRoutes(ctx: RouteContext): void {
   }));
 
   app.delete('/api/firewall/block/:ip', ...requireAdmin, asyncHandler(async (req: Request, res: Response) => {
-    let targetIp = '';
-    try {
-      targetIp = decodeURIComponent(req.params.ip);
-    } catch {
+    const targetIp = safePathSegment(req.params.ip, { allowIpv6: true, maxLength: 64 });
+    if (!targetIp || net.isIP(targetIp) === 0) {
       res.status(400).json({ error: 'Tham số IP không hợp lệ.' });
       return;
     }
@@ -180,10 +178,8 @@ export function registerFirewallRoutes(ctx: RouteContext): void {
   }));
 
   app.delete('/api/firewall/whitelist/:ip', ...requireAdmin, asyncHandler(async (req: Request, res: Response) => {
-    let targetIp = '';
-    try {
-      targetIp = decodeURIComponent(req.params.ip);
-    } catch {
+    const targetIp = safePathSegment(req.params.ip, { allowIpv6: true, maxLength: 64 });
+    if (!targetIp || net.isIP(targetIp) === 0) {
       res.status(400).json({ error: 'Tham số IP không hợp lệ.' });
       return;
     }
@@ -215,6 +211,11 @@ export function registerFirewallRoutes(ctx: RouteContext): void {
 
 
   app.patch('/api/rules/:id', ...requireAdmin, asyncHandler(async (req: Request, res: Response) => {
+    const ruleId = safePathSegment(req.params.id);
+    if (!ruleId) {
+      res.status(400).json({ error: 'Mã quy tắc không hợp lệ.' });
+      return;
+    }
     const { enabled, autoBlock, thresholdValue, blockTtlMinutes, mode } = req.body as {
       enabled?: boolean;
       autoBlock?: boolean;
@@ -257,7 +258,7 @@ export function registerFirewallRoutes(ctx: RouteContext): void {
     const actingUser = ctx.getActingUser(req);
     if (ctx.getActiveDataMode() === 'fastapi' && FASTAPI_BACKEND_URL) {
       try {
-        const resp = await ctx.callFastApi(`/api/v1/rules/${encodeURIComponent(req.params.id)}`, {
+        const resp = await ctx.callFastApi(`/api/v1/rules/${encodeURIComponent(ruleId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -282,7 +283,7 @@ export function registerFirewallRoutes(ctx: RouteContext): void {
         return;
       }
     }
-    const rule = state.rules.find((r) => r.id === req.params.id);
+    const rule = state.rules.find((r) => r.id === ruleId);
     if (!rule) {
       res.status(404).json({ error: 'Không tìm thấy quy tắc.' });
       return;

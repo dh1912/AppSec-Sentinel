@@ -241,7 +241,17 @@ def _install_missing_dependency_stubs() -> None:
                         setattr(self, k, v)
 
             class _FakeSelect:
+                def __init__(self, *entities):
+                    self.entities = entities
+                    self.where_clauses = []
+                    self.for_update = False
+
                 def where(self, *args):
+                    self.where_clauses.extend(args)
+                    return self
+
+                def with_for_update(self, *args, **kwargs):
+                    self.for_update = True
                     return self
 
                 def order_by(self, *args):
@@ -261,8 +271,8 @@ def _install_missing_dependency_stubs() -> None:
             sa.desc = lambda x: x
             sa.func = MagicMock()
             sa.inspect = lambda *a, **kw: MagicMock()
-            sa.select = lambda *a, **kw: _FakeSelect()
-            sa.delete = lambda *a, **kw: _FakeSelect()
+            sa.select = lambda *a, **kw: _FakeSelect(*a)
+            sa.delete = lambda *a, **kw: _FakeSelect(*a)
             sa.text = lambda x: x
             sa_orm.DeclarativeBase = DeclarativeBase
             sa_orm.Mapped = dict
@@ -559,6 +569,7 @@ def _install_missing_dependency_stubs() -> None:
 
 
 _install_missing_dependency_stubs()
+os.environ.setdefault("APP_ENV", "development")
 
 import redis.asyncio as redis  # noqa: E402
 from fastapi import Header, HTTPException  # noqa: E402

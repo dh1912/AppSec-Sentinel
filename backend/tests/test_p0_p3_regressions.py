@@ -342,23 +342,88 @@ class P0ToP3RegressionTests(BaseSecurityTestCase):
             app_runtime.redis_client = old_redis
             settings.fail_closed_on_redis_error = old_fail_closed
 
-    # --- P1.12: Control-plane blocked IP + internal/viewer guard on health/details & /metrics ---
+    # --- P1.12 & Item 5a: _require_internal_or_viewer rejects unauth private/loopback IPs; accepts X-Metrics-Token or BFF/viewer auth ---
     async def test_p1_internal_or_viewer_guard_blocks_external_unauth(self) -> None:
-        # Use public routable IP (Python treats RFC 5737 TEST-NET-2 198.51.100.x as is_private=True)
-        req_external = _make_request("GET", "/metrics", host="8.8.8.8")
-        with self.assertRaises(HTTPException) as ctx:
-            await app_main._require_internal_or_viewer(req_external, authorization=None)
-        self.assertEqual(ctx.exception.status_code, 403)
+        import hashlib
+        import time
+        from app.core.security import sign_bff_request
 
-        req_local = _make_request("GET", "/metrics", host="127.0.0.1")
-        # Should succeed without throwing
-        await app_main._require_internal_or_viewer(req_local, authorization=None)
+        old_metrics = settings.metrics_token
+        old_bff = settings.bff_service_token
+        old_redis = app_runtime.redis_client
+        try:
+            settings.metrics_token = "prod-metrics-scrape-token-2026"
+            settings.bff_service_token = "bff-service-secret-metrics-2026"
+            fake_redis = MagicMock()
+            fake_redis.set = AsyncMock(return_value=True)
+            app_runtime.redis_client = fake_redis
 
-        # Spoofed XFF on loopback must NOT bypass
-        req_spoofed = _make_request("GET", "/metrics", host="127.0.0.1", headers={"x-forwarded-for": "8.8.8.8"})
-        with self.assertRaises(HTTPException) as ctx:
-            await app_main._require_internal_or_viewer(req_spoofed, authorization=None)
-        self.assertEqual(ctx.exception.status_code, 403)
+            # Public, private, and loopback IPs without X-Metrics-Token or valid auth MUST all be rejected (403)
+            for host in ("8.8.8.8", "127.0.0.1", "10.0.0.5", "172.28.0.13"):
+                req_unauth = _make_request("GET", "/metrics", host=host)
+                with self.assertRaises(HTTPException) as ctx:
+                    await app_main._require_internal_or_viewer(req_unauth, authorization=None, x_bff_signature=None, x_metrics_token=None)
+                self.assertEqual(ctx.exception.status_code, 403, f"Expected 403 for unauthenticated host={host}")
+
+            # Non-ASCII or wrong X-Metrics-Token -> 403 (never 500)
+            req_bad_tok = _make_request("GET", "/metrics", host="127.0.0.1", headers={"x-metrics-token": "tôken-é"})
+            with self.assertRaises(HTTPException) as ctx:
+                await app_main._require_internal_or_viewer(req_bad_tok, authorization=None, x_bff_signature=None, x_metrics_token="tôken-é")
+            self.assertEqual(ctx.exception.status_code, 403)
+
+            # Matching X-Metrics-Token -> allowed
+            req_good_tok = _make_request("GET", "/metrics", host="172.28.0.20", headers={"x-metrics-token": settings.metrics_token})
+            await app_main._require_internal_or_viewer(req_good_tok, authorization=None, x_bff_signature=None, x_metrics_token=settings.metrics_token)
+
+            # Empty configured metrics_token must reject empty header
+            settings.metrics_token = ""
+            req_empty = _make_request("GET", "/metrics", host="127.0.0.1", headers={"x-metrics-token": ""})
+            with self.assertRaises(HTTPException) as ctx:
+                await app_main._require_internal_or_viewer(req_empty, authorization=None, x_bff_signature=None, x_metrics_token="")
+            self.assertEqual(ctx.exception.status_code, 403)
+
+            # Valid BFF signed viewer request -> allowed
+            now_ts = int(time.time())
+            nonce = "0123456789abcdef0123456789abcdef"
+            sig = sign_bff_request(
+                service_token=settings.bff_service_token,
+                method="GET",
+                path_with_query="/metrics",
+                body_sha256_hex=hashlib.sha256(b"").hexdigest(),
+                timestamp=now_ts,
+                nonce=nonce,
+                acting_user="admin",
+                acting_role="viewer",
+                key_id="current",
+                acting_ver=1,
+            )
+            req_bff = _make_request(
+                "GET",
+                "/metrics",
+                host="172.28.0.14",
+                headers={
+                    "x-bff-key-id": "current",
+                    "x-bff-timestamp": str(now_ts),
+                    "x-bff-nonce": nonce,
+                    "x-bff-signature": sig,
+                    "x-acting-user": "admin",
+                    "x-acting-role": "viewer",
+                    "x-acting-ver": "1",
+                },
+            )
+            db_mock = MagicMock()
+            db_mock.get = AsyncMock(return_value=None)
+            await app_main._require_internal_or_viewer(
+                req_bff,
+                authorization=None,
+                x_bff_signature=sig,
+                x_metrics_token=None,
+                db=db_mock,
+            )
+        finally:
+            settings.metrics_token = old_metrics
+            settings.bff_service_token = old_bff
+            app_runtime.redis_client = old_redis
 
     # --- P2.13: Firewall atomic nginx denylist sync ---
     async def test_p2_nginx_denylist_atomic_sync(self) -> None:

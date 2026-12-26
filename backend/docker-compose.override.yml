@@ -2,11 +2,16 @@
 # Khi triển khai production, chạy: docker compose -f docker-compose.yml up -d
 services:
   sentinel-api:
+    environment:
+      APP_ENV: development
+      ADMIN_2FA_BOOTSTRAP_REQUIRED: "false"
     volumes:
       - ./app:/app/app:ro
     ports:
       - "127.0.0.1:8000:8000"
 
   sentinel-bff:
+    environment:
+      NODE_ENV: development
     ports:
       - "127.0.0.1:3000:3000"

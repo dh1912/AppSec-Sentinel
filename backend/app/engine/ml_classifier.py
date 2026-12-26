@@ -168,7 +168,9 @@ class MlClassifier:
             logger.warning("ML metadata ignored: %s is not a JSON object.", self.metadata_path)
             return
         meta_sha = str(raw_meta.get("sha256") or "").strip().lower()
-        if not _SHA256_HEX_RE.match(meta_sha) or not hmac.compare_digest(meta_sha, actual_sha256):
+        if not _SHA256_HEX_RE.match(meta_sha) or not hmac.compare_digest(
+            meta_sha.encode("utf-8"), actual_sha256.encode("utf-8")
+        ):
             logger.warning(
                 "ML metadata SHA-256 mismatch for %s; ignoring meta thresholds and using fallback defaults.",
                 self.metadata_path,
@@ -227,7 +229,7 @@ class MlClassifier:
             return False
 
         self.actual_sha256 = actual
-        if not hmac.compare_digest(actual, self.expected_sha256):
+        if not hmac.compare_digest(actual.encode("utf-8"), self.expected_sha256.encode("utf-8")):
             self.disabled_reason = "sha256_mismatch"
             logger.warning(
                 "ML classifier disabled: SHA-256 mismatch for %s (expected=%s..., actual=%s...).",

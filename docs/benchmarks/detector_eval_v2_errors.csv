@@ -1,1 +1,1 @@
-error_kind,attack_type,triggered,variant,category,method,endpoint,payload
+error_kind,attack_type,triggered,weak_label,weak_reason,variant,category,method,endpoint,payload

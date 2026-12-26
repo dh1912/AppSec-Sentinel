@@ -32,6 +32,7 @@ test('TypeScript HKDF-SHA256 HMAC BFF signing matches shared Python test vectors
       nonce: vec.nonce,
       actingUser: vec.acting_user,
       actingRole: vec.acting_role,
+      actingVer: vec.acting_ver,
       keyId: vec.key_id,
     });
     assert.equal(signature, vec.expected_signature, `signature mismatch for ${vec.name}`);

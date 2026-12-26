@@ -343,7 +343,79 @@ class DockerNginxHardeningRegressionTests(BaseSecurityTestCase):
             finally:
                 sync_engine.dispose()
 
+    def test_item6_default_app_env_production_and_required_bff_metrics_tokens(self):
+        """Item 6: Settings defaults to production when APP_ENV is unset; production requires BFF_SERVICE_TOKEN & METRICS_TOKEN; docker-compose enforces :?."""
+        from cryptography.fernet import Fernet as _Fernet
 
+        # 1. With APP_ENV unset, Settings() MUST default to production and refuse missing secrets
+        saved_env = os.environ.pop("APP_ENV", None)
+        try:
+            with self.assertRaises(ValueError):
+                Settings()
+            prod_default = Settings(
+                soc_admin_password="SuperStrongPassword!2026",
+                soc_token_secret="a" * 40,
+                fim_agent_token="b" * 24,
+                metrics_token="m" * 24,
+                bff_service_token="s" * 24,
+                totp_encryption_key=_Fernet.generate_key().decode("ascii"),
+                database_url="postgresql+asyncpg://sentinel:realprodpass@postgres:5432/sentinel",
+                redis_url="redis://:realprodredis@redis:6379/0",
+                trusted_proxies=["172.28.0.13/32"],
+            )
+            self.assertEqual(prod_default.app_env, "production")
+            self.assertTrue(prod_default.require_2fa)
+            self.assertTrue(prod_default.admin_2fa_bootstrap_required)
+            self.assertTrue(prod_default.fail_closed_on_redis_error)
+            prod_default.validate_startup_security()
+        finally:
+            if saved_env is not None:
+                os.environ["APP_ENV"] = saved_env
+
+        # 2. Missing or short BFF_SERVICE_TOKEN in production -> RuntimeError
+        missing_bff = Settings(
+            app_env="production",
+            soc_admin_password="SuperStrongPassword!2026",
+            soc_token_secret="a" * 40,
+            fim_agent_token="b" * 24,
+            metrics_token="m" * 24,
+            bff_service_token="",
+            totp_encryption_key=_Fernet.generate_key().decode("ascii"),
+            database_url="postgresql+asyncpg://sentinel:realprodpass@postgres:5432/sentinel",
+            redis_url="redis://:realprodredis@redis:6379/0",
+            trusted_proxies=["172.28.0.13/32"],
+        )
+        with self.assertRaises(RuntimeError) as bff_ctx:
+            missing_bff.validate_startup_security()
+        self.assertIn("BFF_SERVICE_TOKEN", str(bff_ctx.exception))
+
+        # 3. Missing METRICS_TOKEN in production -> RuntimeError
+        missing_metrics = Settings(
+            app_env="production",
+            soc_admin_password="SuperStrongPassword!2026",
+            soc_token_secret="a" * 40,
+            fim_agent_token="b" * 24,
+            metrics_token="",
+            bff_service_token="s" * 24,
+            totp_encryption_key=_Fernet.generate_key().decode("ascii"),
+            database_url="postgresql+asyncpg://sentinel:realprodpass@postgres:5432/sentinel",
+            redis_url="redis://:realprodredis@redis:6379/0",
+            trusted_proxies=["172.28.0.13/32"],
+        )
+        with self.assertRaises(RuntimeError) as m_ctx:
+            missing_metrics.validate_startup_security()
+        self.assertIn("METRICS_TOKEN", str(m_ctx.exception))
+
+        # 4. docker-compose.yml must enforce ${BFF_SERVICE_TOKEN:?...} for both sentinel-api and sentinel-bff
+        compose_text = (BACKEND_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        self.assertNotIn("${BFF_SERVICE_TOKEN:-}", compose_text)
+        self.assertIn("BFF_SERVICE_TOKEN: ${BFF_SERVICE_TOKEN:?", compose_text)
+        self.assertIn("FASTAPI_SERVICE_TOKEN: ${BFF_SERVICE_TOKEN:?", compose_text)
+        self.assertIn("METRICS_TOKEN: ${METRICS_TOKEN:?", compose_text)
+        self.assertIn("BFF_TOKEN_SECRET: ${BFF_TOKEN_SECRET:?", compose_text)
+
+        override_text = (BACKEND_ROOT / "docker-compose.override.yml").read_text(encoding="utf-8")
+        self.assertIn("APP_ENV: development", override_text)
 
 
 if __name__ == "__main__":

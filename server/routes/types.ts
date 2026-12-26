@@ -5,6 +5,7 @@ import type { SentinelSnapshot } from '../../src/types.ts';
 export interface ActingUser {
   sub: string;
   role: RbacRole;
+  ver?: number;
   clientIp?: string;
 }
 

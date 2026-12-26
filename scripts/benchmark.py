@@ -10,11 +10,14 @@ import argparse
 import asyncio
 import csv
 import math
+import os
 import pathlib
 import sys
 import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
+
+os.environ.setdefault("APP_ENV", "development")
 
 ROOT_DIR = pathlib.Path(__file__).resolve().parents[1]
 BACKEND_DIR = ROOT_DIR / "backend"

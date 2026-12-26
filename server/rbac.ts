@@ -2,11 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { NextFunction, Request, Response } from 'express';
 import {
+  BFF_TOKEN_KEY_ID,
+  BFF_TOKEN_SECRET,
   DATA_DIR,
-  ENV_TOKEN_SECRET_PREVIOUS,
+  ENV_BFF_TOKEN_SECRET_PREVIOUS,
   REVOKED_TOKENS_FILE,
-  TOKEN_KEY_ID,
-  TOKEN_SECRET,
 } from './config.ts';
 
 export type RbacRole = 'viewer' | 'analyst' | 'admin';
@@ -18,6 +18,25 @@ export const MAX_RATE_BUCKETS = 4096;
 export const revokedTokens = new Map<string, number>();
 export const VALID_RBAC_ROLES = new Set<RbacRole>(['viewer', 'analyst', 'admin']);
 export const rateBuckets = new Map<string, number[]>();
+
+export const USERNAME_RE = /^(?!\.+$)[a-zA-Z0-9._-]{2,64}$/;
+
+export function safePathSegment(
+  raw: unknown,
+  opts?: { allowIpv6?: boolean; maxLength?: number },
+): string | null {
+  if (typeof raw !== 'string') return null;
+  const clean = raw.trim();
+  const maxLen = opts?.maxLength ?? 128;
+  if (!clean || clean.length > maxLen) return null;
+  if (clean === '.' || clean === '..' || /^\.+$/.test(clean)) return null;
+  if (clean.includes('/') || clean.includes('\\') || clean.includes('%') || clean.includes('\0')) {
+    return null;
+  }
+  const allowedRe = opts?.allowIpv6 ? /^[A-Za-z0-9._:-]+$/ : /^[A-Za-z0-9._-]+$/;
+  if (!allowedRe.test(clean)) return null;
+  return clean;
+}
 
 function loadRevokedTokens(): void {
   try {
@@ -88,21 +107,28 @@ function verifySignatureWithSecret(encodedPayload: string, sigB64: string, secre
   return providedSig.length === expectedSig.length && crypto.timingSafeEqual(providedSig, expectedSig);
 }
 
-export function issueBearerToken(subject: string, role: RbacRole, ttlSeconds = 28800): string {
+export function issueBearerToken(
+  subject: string,
+  role: RbacRole,
+  ttlSeconds = 28800,
+  tokenVersion = 1,
+): string {
   const nowSec = Math.floor(Date.now() / 1000);
+  const safeVer = Number.isInteger(tokenVersion) && tokenVersion >= 1 ? tokenVersion : 1;
   const payload = {
     sub: subject,
     role,
+    ver: safeVer,
     iss: BFF_TOKEN_ISSUER,
     aud: BFF_TOKEN_AUDIENCE,
-    kid: TOKEN_KEY_ID,
+    kid: BFF_TOKEN_KEY_ID,
     iat: nowSec,
     exp: nowSec + ttlSeconds,
     jti: crypto.randomBytes(12).toString('hex'),
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
   const signature = crypto
-    .createHmac('sha256', TOKEN_SECRET)
+    .createHmac('sha256', BFF_TOKEN_SECRET)
     .update(encodedPayload, 'ascii')
     .digest('base64url');
   return `${encodedPayload}.${signature}`;
@@ -111,18 +137,22 @@ export function issueBearerToken(subject: string, role: RbacRole, ttlSeconds = 2
 export function verifyBearerToken(
   token: string,
   opts?: { previousSecrets?: string[] },
-): { sub: string; role: RbacRole; exp: number; jti: string; iss?: string; aud?: string; kid?: string } | null {
+): { sub: string; role: RbacRole; ver: number; exp: number; jti: string; iss: string; aud: string; kid: string } | null {
   if (!token || !token.includes('.')) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
   const [encodedPayload, sigB64] = parts;
-  const candidates = [TOKEN_SECRET, ...(opts?.previousSecrets ?? (ENV_TOKEN_SECRET_PREVIOUS ? [ENV_TOKEN_SECRET_PREVIOUS] : []))];
+  const candidates = [
+    BFF_TOKEN_SECRET,
+    ...(opts?.previousSecrets ?? (ENV_BFF_TOKEN_SECRET_PREVIOUS ? [ENV_BFF_TOKEN_SECRET_PREVIOUS] : [])),
+  ];
   const sigValid = candidates.some((secret) => verifySignatureWithSecret(encodedPayload, sigB64, secret));
   if (!sigValid) return null;
   try {
     const decoded = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf-8')) as {
       sub?: unknown;
       role?: unknown;
+      ver?: unknown;
       exp?: unknown;
       jti?: unknown;
       iss?: unknown;
@@ -131,8 +161,10 @@ export function verifyBearerToken(
     };
     const roleVal = String(decoded.role || '');
     const nowSec = Math.floor(Date.now() / 1000);
-    if (decoded.iss !== undefined && decoded.iss !== BFF_TOKEN_ISSUER) return null;
-    if (decoded.aud !== undefined && decoded.aud !== BFF_TOKEN_AUDIENCE) return null;
+    if (decoded.iss !== BFF_TOKEN_ISSUER) return null;
+    if (decoded.aud !== BFF_TOKEN_AUDIENCE) return null;
+    if (typeof decoded.kid !== 'string' || !decoded.kid.trim()) return null;
+    if (typeof decoded.ver !== 'number' || !Number.isInteger(decoded.ver) || decoded.ver < 1) return null;
     if (
       typeof decoded.sub !== 'string' ||
       !decoded.sub ||
@@ -140,6 +172,7 @@ export function verifyBearerToken(
       typeof decoded.exp !== 'number' ||
       decoded.exp <= nowSec ||
       typeof decoded.jti !== 'string' ||
+      !decoded.jti ||
       revokedTokens.has(decoded.jti)
     ) {
       return null;
@@ -147,11 +180,12 @@ export function verifyBearerToken(
     return {
       sub: decoded.sub,
       role: roleVal as RbacRole,
+      ver: decoded.ver,
       exp: decoded.exp,
       jti: decoded.jti,
-      iss: typeof decoded.iss === 'string' ? decoded.iss : undefined,
-      aud: typeof decoded.aud === 'string' ? decoded.aud : undefined,
-      kid: typeof decoded.kid === 'string' ? decoded.kid : undefined,
+      iss: decoded.iss,
+      aud: decoded.aud,
+      kid: decoded.kid.trim(),
     };
   } catch {
     return null;

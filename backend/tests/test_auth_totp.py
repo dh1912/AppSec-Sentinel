@@ -135,6 +135,18 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         audit_rows: list[AuditLogModel] = []
         db_users = MagicMock()
         db_users.get = AsyncMock(side_effect=lambda model, key: user_store.get(key) if model is UserAccountModel else None)
+        def _make_user_exec(store_ref):
+            async def _exec(stmt):
+                found = None
+                for clause in getattr(stmt, "where_clauses", []) or []:
+                    if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
+                        found = store_ref.get(clause[1])
+                        break
+                res = MagicMock()
+                res.scalar_one_or_none = lambda: found
+                return res
+            return _exec
+        db_users.execute = AsyncMock(side_effect=_make_user_exec(user_store))
         db_users.add = lambda obj: (
             user_store.__setitem__(obj.username, obj)
             if isinstance(obj, UserAccountModel)
@@ -152,15 +164,22 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         self.assertIn("analyst1", user_store)
         self.assertTrue(any(isinstance(a, AuditLogModel) and a.action == "user_create" for a in audit_rows))
 
-        setup_res = await app_main.setup_2fa(request=None, db=db_users, user={"sub": "analyst1", "role": "analyst"})
-        # Dùng bước TOTP ngay trước (step - 1, hợp lệ trong window=1) để bước hiện tại dùng cho auth_login không trùng step (chống replay)
-        live_code = _compute_totp_at(setup_res["secret"], (int(__import__("time").time()) // 30) - 1)
-        verify_res = await app_main.verify_2fa(
-            app_main.TotpVerifyRequest(code=live_code),
-            request=None,
-            db=db_users,
-            user={"sub": "analyst1", "role": "analyst"},
-        )
+        with (
+            patch.object(app_auth_router, "_reject_if_ip_blocked", AsyncMock()),
+            patch.object(app_auth_router, "_check_2fa_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_2fa_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_record_2fa_failure", AsyncMock(return_value=False)),
+            patch.object(app_auth_router, "_clear_2fa_failures", AsyncMock()),
+        ):
+            setup_res = await app_main.setup_2fa(request=None, db=db_users, user={"sub": "analyst1", "role": "analyst"})
+            # Dùng bước TOTP ngay trước (step - 1, hợp lệ trong window=1) để bước hiện tại dùng cho auth_login không trùng step (chống replay)
+            live_code = _compute_totp_at(setup_res["secret"], (int(__import__("time").time()) // 30) - 1)
+            verify_res = await app_main.verify_2fa(
+                app_main.TotpVerifyRequest(code=live_code),
+                request=None,
+                db=db_users,
+                user={"sub": "analyst1", "role": "analyst"},
+            )
         self.assertTrue(verify_res["totp_enabled"])
         self.assertEqual(len(verify_res["recovery_codes"]), 8)
         self.assertNotEqual(user_store["analyst1"].totp_secret, setup_res["secret"])
@@ -311,6 +330,16 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         audit_rows: list[AuditLogModel] = []
         db_u = MagicMock()
         db_u.get = AsyncMock(side_effect=lambda model, key: user_store.get(key) if model is UserAccountModel else None)
+        async def _exec_u(stmt):
+            found = None
+            for clause in getattr(stmt, "where_clauses", []) or []:
+                if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
+                    found = user_store.get(clause[1])
+                    break
+            res = MagicMock()
+            res.scalar_one_or_none = lambda: found
+            return res
+        db_u.execute = AsyncMock(side_effect=_exec_u)
         db_u.add = lambda obj: (
             user_store.__setitem__(obj.username, obj) if isinstance(obj, UserAccountModel) else audit_rows.append(obj)
         )
@@ -322,15 +351,22 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
             db=db_u,
             _admin={"sub": "admin", "role": "admin"},
         )
-        setup1 = await app_main.setup_2fa(request=None, db=db_u, user={"sub": "secops1", "role": "analyst"})
-        step_now = int(time.time()) // 30
-        code_t0 = _compute_totp_at(setup1["secret"], step_now - 1)
-        verify1 = await app_main.verify_2fa(
-            app_main.TotpVerifyRequest(code=code_t0),
-            request=None,
-            db=db_u,
-            user={"sub": "secops1", "role": "analyst"},
-        )
+        with (
+            patch.object(app_auth_router, "_reject_if_ip_blocked", AsyncMock()),
+            patch.object(app_auth_router, "_check_2fa_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_2fa_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_record_2fa_failure", AsyncMock(return_value=False)),
+            patch.object(app_auth_router, "_clear_2fa_failures", AsyncMock()),
+        ):
+            setup1 = await app_main.setup_2fa(request=None, db=db_u, user={"sub": "secops1", "role": "analyst"})
+            step_now = int(time.time()) // 30
+            code_t0 = _compute_totp_at(setup1["secret"], step_now - 1)
+            verify1 = await app_main.verify_2fa(
+                app_main.TotpVerifyRequest(code=code_t0),
+                request=None,
+                db=db_u,
+                user={"sub": "secops1", "role": "analyst"},
+            )
         self.assertEqual(len(verify1["recovery_codes"]), 8)
 
         req_login = MagicMock()
@@ -345,6 +381,10 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
             patch.object(app_auth_router, "_record_username_login_failure", AsyncMock()),
             patch.object(app_auth_router, "_mark_known_good_login_ip", AsyncMock()),
             patch.object(app_auth_router, "_clear_login_failures", AsyncMock()),
+            patch.object(app_auth_router, "_check_2fa_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_2fa_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_record_2fa_failure", AsyncMock(return_value=False)),
+            patch.object(app_auth_router, "_clear_2fa_failures", AsyncMock()),
             patch.object(app_runtime.redis_client, "set", AsyncMock(return_value=True)),
             patch.object(app_runtime.redis_client, "getdel", AsyncMock(return_value=None)),
         ):
@@ -497,6 +537,9 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
             )
             db_l = MagicMock()
             db_l.get = AsyncMock(return_value=u_login)
+            _res_l = MagicMock()
+            _res_l.scalar_one_or_none = lambda: u_login
+            db_l.execute = AsyncMock(return_value=_res_l)
             db_l.add = MagicMock()
             db_l.commit = AsyncMock()
             settings.totp_encryption_key = key_v2
@@ -654,7 +697,255 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         self.assertEqual(len(sec_added), 1)
         app_main._SECURITY_EVENT_THROTTLE.clear()
 
+    async def test_item3_non_ascii_compare_digest_and_totp_returns_401(self) -> None:
+        """Item 3: non-ASCII X-FIM-Token and Unicode-digit TOTP codes must return 401 (never TypeError/500)."""
+        from app.core.security import verify_totp_code_with_step
+        from app.deps.auth import require_fim_or_admin_auth
 
+        db_mock = MagicMock()
+        db_mock.get = AsyncMock(return_value=None)
+
+        # 1. Non-ASCII X-FIM-Token ("é") -> HTTP 401, not TypeError
+        old_fim_token = settings.fim_agent_token
+        try:
+            settings.fim_agent_token = "ascii-fim-agent-secret-token-2026"
+            with self.assertRaises(HTTPException) as ctx_non_ascii:
+                await require_fim_or_admin_auth(
+                    request=None,
+                    x_fim_token="tôken-é-non-ascii",
+                    authorization=None,
+                    db=db_mock,
+                )
+            self.assertEqual(ctx_non_ascii.exception.status_code, 401)
+
+            # 2. Empty configured fim_agent_token must always reject even empty header
+            settings.fim_agent_token = ""
+            with self.assertRaises(HTTPException) as ctx_empty_cfg:
+                await require_fim_or_admin_auth(
+                    request=None,
+                    x_fim_token="",
+                    authorization=None,
+                    db=db_mock,
+                )
+            self.assertEqual(ctx_empty_cfg.exception.status_code, 401)
+        finally:
+            settings.fim_agent_token = old_fim_token
+
+        # 3. Direct verify_totp_code_with_step with Unicode digits -> (False, None)
+        totp_secret = generate_totp_secret()
+        for bad_unicode_code in ("²²²²²²", "٣٣٣٣٣٣", "１２３４５６"):
+            self.assertTrue(bad_unicode_code.isdigit())
+            ok, step = verify_totp_code_with_step(totp_secret, bad_unicode_code)
+            self.assertFalse(ok)
+            self.assertIsNone(step)
+            with self.assertRaises(ValueError):
+                app_main.TotpVerifyRequest(code=bad_unicode_code)
+
+        # 4. auth_login with Unicode-digit totp_code -> HTTP 401 (never 500)
+        salt_b64, hash_b64 = hash_password("StrongUser!2026")
+        user_obj = UserAccountModel(
+            username="unicode_totp_user",
+            password_hash_b64=hash_b64,
+            salt_b64=salt_b64,
+            role="analyst",
+            totp_enabled=True,
+            totp_secret=encrypt_totp_secret(totp_secret, settings.totp_encryption_key),
+            recovery_codes_json="[]",
+            last_used_totp_step=0,
+            token_version=1,
+        )
+        db_u = MagicMock()
+        db_u.get = AsyncMock(side_effect=lambda model, key: user_obj if model is UserAccountModel and key == "unicode_totp_user" else None)
+        _res_u = MagicMock()
+        _res_u.scalar_one_or_none = lambda: user_obj
+        db_u.execute = AsyncMock(return_value=_res_u)
+        db_u.add = MagicMock()
+        db_u.commit = AsyncMock()
+        req_login = MagicMock()
+        req_login.client = MagicMock(host="198.51.100.88")
+        req_login.headers = {}
+
+        with (
+            patch.object(app_auth_router, "_reject_if_ip_blocked", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_auth_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_auth_username_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_check_account_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_record_login_failure", AsyncMock()),
+            patch.object(app_auth_router, "_record_username_login_failure", AsyncMock()),
+            patch.object(app_auth_router, "_write_throttled_login_failure_audit", AsyncMock()),
+        ):
+            for bad_code in ("²²²²²²", "٣٣٣٣٣٣"):
+                with self.assertRaises(HTTPException) as ctx_login:
+                    await app_main.auth_login(
+                        app_main.AuthCredentialsRequest(
+                            username="unicode_totp_user",
+                            password="StrongUser!2026",
+                            totp_code=bad_code,
+                        ),
+                        request=req_login,
+                        db=db_u,
+                    )
+                self.assertEqual(ctx_login.exception.status_code, 401)
+
+    async def test_item4_concurrent_totp_and_recovery_login_single_winner(self) -> None:
+        """Item 4: auth_login uses SELECT ... FOR UPDATE and commits before issuing token so concurrent reuse yields strictly 1 winner."""
+        import asyncio
+        from app.core.security import generate_recovery_codes
+
+        totp_secret = generate_totp_secret()
+        plain_recovery_codes, recovery_json = generate_recovery_codes(count=4)
+        salt_b64, hash_b64 = hash_password("ConcurrentPass!2026")
+        persisted = {
+            "username": "race_user",
+            "password_hash_b64": hash_b64,
+            "salt_b64": salt_b64,
+            "role": "analyst",
+            "totp_enabled": True,
+            "totp_secret": encrypt_totp_secret(totp_secret, settings.totp_encryption_key),
+            "recovery_codes_json": recovery_json,
+            "last_used_totp_step": 0,
+            "token_version": 1,
+        }
+        row_lock = asyncio.Lock()
+        seen_for_update: list[bool] = []
+        commit_events: list[str] = []
+
+        class _RowLockingSession:
+            def __init__(self):
+                self._loaded: UserAccountModel | None = None
+                self._holds_lock = False
+
+            async def execute(self, stmt):
+                is_for_update = bool(getattr(stmt, "for_update", False))
+                seen_for_update.append(is_for_update)
+                if is_for_update:
+                    await row_lock.acquire()
+                    self._holds_lock = True
+                # Yield to event loop so concurrent callers overlap if not serialized by FOR UPDATE
+                await asyncio.sleep(0.02)
+                self._loaded = UserAccountModel(**persisted)
+                res = MagicMock()
+                res.scalar_one_or_none = lambda: self._loaded
+                return res
+
+            def add(self, _obj):
+                return None
+
+            async def commit(self):
+                if self._loaded is not None:
+                    persisted["last_used_totp_step"] = self._loaded.last_used_totp_step
+                    persisted["recovery_codes_json"] = self._loaded.recovery_codes_json
+                    persisted["totp_secret"] = self._loaded.totp_secret
+                commit_events.append("commit")
+                if self._holds_lock:
+                    self._holds_lock = False
+                    row_lock.release()
+
+            async def rollback(self):
+                if self._holds_lock:
+                    self._holds_lock = False
+                    row_lock.release()
+
+        req = MagicMock()
+        req.client = MagicMock(host="198.51.100.91")
+        req.headers = {}
+
+        async def _attempt(code: str):
+            sess = _RowLockingSession()
+            try:
+                return await app_main.auth_login(
+                    app_main.AuthCredentialsRequest(
+                        username="race_user",
+                        password="ConcurrentPass!2026",
+                        totp_code=code,
+                    ),
+                    request=req,
+                    db=sess,
+                )
+            except HTTPException as exc:
+                await sess.rollback()
+                return exc.status_code
+
+        live_totp = _compute_totp_at(totp_secret, int(time.time()) // 30)
+        with (
+            patch.object(app_auth_router, "_reject_if_ip_blocked", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_auth_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_auth_username_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_check_account_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_record_login_failure", AsyncMock()),
+            patch.object(app_auth_router, "_record_username_login_failure", AsyncMock()),
+            patch.object(app_auth_router, "_write_throttled_login_failure_audit", AsyncMock()),
+            patch.object(app_auth_router, "_clear_login_failures", AsyncMock()),
+            patch.object(app_auth_router, "_mark_known_good_login_ip", AsyncMock()),
+        ):
+            r1, r2 = await asyncio.gather(_attempt(live_totp), _attempt(live_totp))
+            self.assertTrue(all(seen_for_update) and len(seen_for_update) == 2)
+            successes = [r for r in (r1, r2) if isinstance(r, dict) and r.get("ok")]
+            failures = [r for r in (r1, r2) if r == 401]
+            self.assertEqual(len(successes), 1)
+            self.assertEqual(len(failures), 1)
+            self.assertGreaterEqual(len(commit_events), 1)
+
+            # Same guarantee for concurrent recovery code reuse
+            rec_code = plain_recovery_codes[0]
+            rr1, rr2 = await asyncio.gather(_attempt(rec_code), _attempt(rec_code))
+            rec_successes = [r for r in (rr1, rr2) if isinstance(r, dict) and r.get("ok")]
+            rec_failures = [r for r in (rr1, rr2) if r == 401]
+            self.assertEqual(len(rec_successes), 1)
+            self.assertEqual(len(rec_failures), 1)
+
+    def test_item8_username_re_forbids_dot_only_usernames(self):
+        """Item 8: USERNAME_RE forbids '.', '..', '...', etc. while allowing valid dotted usernames."""
+        from app.core.security import sign_bff_request, verify_bff_request_signature
+        from app.deps.state import AuthCredentialsRequest, UserCreateRequest
+
+        for bad_user in ("..", "...", "...."):
+            with self.assertRaises(ValueError, msg=f"AuthCredentialsRequest must reject {bad_user!r}"):
+                AuthCredentialsRequest(username=bad_user, password="ValidPassword!2026")
+            with self.assertRaises(ValueError, msg=f"UserCreateRequest must reject {bad_user!r}"):
+                UserCreateRequest(username=bad_user, password="ValidPassword!2026", role="analyst")
+
+        # Valid usernames with dots still accepted
+        ok_cred = AuthCredentialsRequest(username="alice.soc", password="ValidPassword!2026")
+        ok_create = UserCreateRequest(username="bob.ops-1", password="ValidPassword!2026", role="viewer")
+        self.assertEqual(ok_cred.username, "alice.soc")
+        self.assertEqual(ok_create.username, "bob.ops-1")
+
+        # verify_bff_request_signature also rejects dot-only acting_user
+        import hashlib as _hashlib
+
+        secret = "bff-item8-secret-1234567890"
+        empty_sha = _hashlib.sha256(b"").hexdigest()
+        nonce_hex = "0123456789abcdef0123456789abcdef"
+        sig = sign_bff_request(
+            service_token=secret,
+            method="GET",
+            path_with_query="/api/v1/snapshot",
+            body_sha256_hex=empty_sha,
+            timestamp=1700000000,
+            nonce=nonce_hex,
+            acting_user="..",
+            acting_role="viewer",
+            key_id="current",
+            acting_ver=1,
+        )
+        self.assertIsNone(
+            verify_bff_request_signature(
+                service_token=secret,
+                method="GET",
+                path="/api/v1/snapshot",
+                query_string="",
+                body_sha256_hex=empty_sha,
+                key_id="current",
+                timestamp_raw="1700000000",
+                nonce=nonce_hex,
+                acting_user="..",
+                acting_role="viewer",
+                acting_ver="1",
+                signature=sig,
+                now_ts=1700000000,
+            )
+        )
 
 
 if __name__ == "__main__":

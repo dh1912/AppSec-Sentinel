@@ -73,7 +73,7 @@ appsec-sentinel/
 - **Lớp `iptables` trong container:** Mặc định tắt (`ENABLE_IPTABLES=false`) khi chạy Docker Compose để giữ container không đặc quyền (`cap_drop: ALL`, không cấp `NET_ADMIN`). Khi chọn lớp `Firewall iptables`, hệ thống hạ xuống **WAF Nginx** và ghi rõ `enforcementStatus = "iptables_disabled_nginx_only"`.
 - **Cửa sổ chuyển tiếp khi reload Nginx:** Khi `blocked_ips.conf` cập nhật, watcher trong `nginx-waf` kiểm tra `nginx -t` rồi gửi `nginx -s reload`. Trong khoảng thời gian reload, Redis blocklist tại FastAPI middleware vẫn chặn tức thì (HTTP 403) và Nginx vẫn giới hạn tần suất (HTTP 429).
 - **FIM đơn nút (Single-host):** Daemon Watchdog chỉ theo dõi thư mục cục bộ trong `FIM_WATCH_PATHS` trên nút backend giữ Redis leader lock (`sentinel:fim:leader`).
-- **Xác thực BFF <-> FastAPI:** Sử dụng chữ ký **HKDF-SHA256 HMAC** trên `METHOD`, canonical path/query, SHA-256 body, timestamp (`<= 30s`), nonce (chống replay trên Redis `SET NX EX 90`, **fail-closed HTTP 503** khi Redis lỗi), `acting_user`, `acting_role`, và `key_id`. Cơ chế `X-Service-Token` kiểu cũ đã bị vô hiệu hóa hoàn toàn (HTTP 401 + ghi sự kiện `BFF-SIGNATURE-FAIL` có throttle).
+- **Xác thực BFF <-> FastAPI:** Sử dụng chữ ký **HKDF-SHA256 HMAC** trên `METHOD`, canonical path/query, SHA-256 body, timestamp (`<= 30s`), nonce (chống replay trên Redis `SET NX EX 90`, **fail-closed HTTP 503** khi Redis lỗi), `acting_user`, `acting_role`, `acting_ver` (`X-Acting-Ver`), và `key_id`. FastAPI đối chiếu `token_version` và vai trò mới nhất từ PostgreSQL để thu hồi tức thì cả phiên BFF khi đổi vai trò/mật khẩu/xóa user. Cơ chế `X-Service-Token` kiểu cũ đã bị vô hiệu hóa hoàn toàn (HTTP 401 + ghi sự kiện `BFF-SIGNATURE-FAIL` có throttle).
 - **Chế độ Express độc lập (Simulation Mode):** Khi bỏ trống `FASTAPI_BACKEND_URL`, Express lưu trạng thái mô phỏng tại `.data/sentinel-state.json` và gắn nhãn `isSimulated: true` / `Chỉ mô phỏng (Simulation)`.
 
 ## Kết quả đo hiệu năng (Benchmark)
@@ -97,19 +97,22 @@ Tham khảo mẫu tại [`.env.example`](./.env.example):
 | `NODE_ENV` | Khuyến nghị | `development` | Đặt `production` khi chạy độc lập thật |
 | `BFF_NODE_ENV` | Trong Compose | `production` | Giá trị `NODE_ENV` truyền vào service `sentinel-bff` |
 | `SOC_ADMIN_PASSWORD` | Có (hoặc bootstrap) | *(trống)* | Mật khẩu admin gốc (>= 10 ký tự, khác mặc định) |
-| `SOC_TOKEN_SECRET` | Có | *(tự sinh khi dev)* | Secret ký HMAC Bearer token (>= 32 ký tự) |
+| `BFF_TOKEN_SECRET` | Có (khi nối FastAPI) | *(tự sinh khi dev)* | Secret ký HMAC Bearer token riêng của BFF (>= 32 ký tự, **khác** `SOC_TOKEN_SECRET`) |
+| `BFF_TOKEN_SECRET_PREVIOUS` | Không | *(trống)* | Khóa BFF cũ phục vụ xoay vòng Bearer token không gián đoạn |
+| `BFF_TOKEN_KEY_ID` | Không | `current` | Định danh khóa (`kid`) nhúng vào Bearer token của BFF |
+| `SOC_TOKEN_SECRET` | Backend (FastAPI) | *(tự sinh khi dev)* | Secret ký Bearer token của FastAPI (>= 32 ký tự, không dùng chung với BFF) |
 | `SOC_BOOTSTRAP_TOKEN` | Tuỳ chọn | *(trống)* | Token bootstrap một lần nếu chưa đặt sẵn `SOC_ADMIN_PASSWORD` |
 | `FASTAPI_BACKEND_URL` | Tuỳ chọn | *(trống)* | URL FastAPI backend (`https://` ngoài loopback trừ `ALLOW_INTERNAL_HTTP_BACKEND=true`) |
 | `FASTAPI_ADMIN_PASSWORD` | Khi nối FastAPI | *(trống)* | Mật khẩu dịch vụ BFF đăng nhập FastAPI khi không dùng `FASTAPI_SERVICE_TOKEN` |
-| `FASTAPI_SERVICE_TOKEN` | Khuyến nghị | *(trống)* | Token gốc (>= 16 ký tự) dùng suy khóa HKDF-SHA256 ký header `X-BFF-*` |
+| `FASTAPI_SERVICE_TOKEN` | Có (ở prod) | *(trống)* | Token gốc (>= 16 ký tự, khớp `BFF_SERVICE_TOKEN`) suy khóa HKDF-SHA256 ký header `X-BFF-*` |
 | `FASTAPI_SERVICE_KEY_ID` | Không | `current` | Định danh khóa (`X-BFF-Key-Id`) phục vụ xoay vòng không gián đoạn |
 | `ALLOW_INTERNAL_HTTP_BACKEND` | Không | `false` | Cho phép `http://` nội bộ tới `172.28.0.12:8000` trong mạng Docker riêng |
 | `TRUSTED_PROXIES` | Khi sau proxy | `127.0.0.1/32` | IP/CIDR `/32` hoặc `/128` reverse proxy tin cậy cho Express |
 | `BFF_TRUSTED_PROXIES` | Trong Compose | `172.28.0.13/32` | IP proxy tin cậy truyền vào `sentinel-bff` (chỉ `nginx-waf`) |
 | `TLS_CERT_PATH` / `TLS_KEY_PATH` | Có (nếu terminate TLS trực tiếp) | *(trống)* | Đường dẫn chứng chỉ TLS cho Express |
 | `EXTERNAL_TLS_PROXY` | Có (nếu sau TLS proxy) | `false` | Khai báo Express đứng sau TLS proxy tin cậy |
-| `SOC_TOKEN_SECRET_PREVIOUS` | Không | *(trống)* | Khóa cũ phục vụ xoay vòng Bearer token không gián đoạn |
-| `SOC_TOKEN_KEY_ID` | Không | `k1` | Định danh khóa (`kid`) nhúng vào Bearer token |
+| `SOC_TOKEN_SECRET_PREVIOUS` | Không | *(trống)* | Khóa cũ của FastAPI phục vụ xoay vòng Bearer token không gián đoạn |
+| `SOC_TOKEN_KEY_ID` | Không | `k1` | Định danh khóa (`kid`) nhúng vào Bearer token của FastAPI |
 | `PUBLIC_WS_ORIGIN` | Không | *(trống)* | Origin WebSocket công khai cho phép trong CSP `connectSrc` |
 | `MAX_SSE_CLIENTS` | Không | `100` | Giới hạn số kết nối SSE đồng thời trên BFF (vượt trả `503`) |
 | `WAF_MAX_SCAN_BYTES` | Không | `262144` | Giới hạn dung lượng body quét chữ ký WAF (quét đầu+cuối khi vượt) |
@@ -190,10 +193,10 @@ npx playwright test
 
 ## Quan sát, Cảnh báo ngoài & Bảo mật tài khoản
 
-- **Endpoints quan sát:** `/metrics` (Prometheus text exposition: `sentinel_http_requests_total`, `sentinel_waf_blocks_total`, `sentinel_waf_errors_total`, `sentinel_detector_latency_ms`), `/api/v1/health/details` (kiểm tra riêng PostgreSQL, Redis, FIM watch roots), và header `X-Request-ID` xuyên suốt log JSON khi đặt `LOG_FORMAT=json`.
+- **Endpoints quan sát:** `/metrics` (Prometheus text exposition: `sentinel_http_requests_total`, `sentinel_waf_blocks_total`, `sentinel_waf_errors_total`, `sentinel_detector_latency_ms`) và `/api/v1/health/details` yêu cầu header `X-Metrics-Token` khớp `METRICS_TOKEN` hoặc chữ ký BFF / Bearer token `viewer` trở lên; header `X-Request-ID` gắn xuyên suốt log JSON khi đặt `LOG_FORMAT=json`.
 - **Cảnh báo ngoài:** `backend/app/core/alerting.py` hỗ trợ Slack, Telegram, Email SMTP và HMAC-signed Webhook có chống SSRF, dedup qua `BoundedTTLCache` và tự leo thang mức độ (`ALERT_*` trong `.env.example`).
-- **Mặc định an toàn ở Production:** `REQUIRE_2FA` và `FAIL_CLOSED_ON_REDIS_ERROR` mặc định là `true` khi `APP_ENV=production` và `false` ở `development`. Khi đăng nhập lần đầu ở production mà tài khoản chưa bật TOTP, backend trả `403` kèm `enrollment_token` (`scope="2fa_enroll"`, 10 phút) để hoàn tất thiết lập qua giao diện Đăng nhập hoặc CLI `python -m app.tools.bootstrap_2fa --user admin`.
-- **Quản lý tài khoản & 2FA qua BFF:** `POST /api/auth/2fa/setup`, `POST /api/auth/2fa/verify`, `POST /api/auth/password`, và các route admin `GET/POST /api/users`, `PATCH /api/users/:username`, `POST /api/users/:username/password`, `DELETE /api/users/:username`.
+- **Mặc định an toàn ở Production:** `APP_ENV` mặc định là `production` (chạy dev cục bộ cần đặt `APP_ENV=development`); `REQUIRE_2FA`, `ADMIN_2FA_BOOTSTRAP_REQUIRED` và `FAIL_CLOSED_ON_REDIS_ERROR` mặc định `true` ở `production`. Tài khoản `admin`/`soc-admin` chưa bật TOTP phải khởi tạo ngoại tuyến bằng `python -m app.tools.bootstrap_2fa --user admin`; tài khoản thường nhận `enrollment_token` dùng một lần (`scope="2fa_enroll"`, thu hồi ngay sau `/2fa/setup`) và `verify_token` (`scope="2fa_verify"`), có rate-limit/lockout riêng và khóa dòng `SELECT FOR UPDATE` chống race condition TOTP/recovery code.
+- **Quản lý tài khoản & 2FA qua BFF:** `POST /api/auth/2fa/setup`, `POST /api/auth/2fa/verify`, `POST /api/auth/password`, và các route admin `GET/POST /api/users`, `PATCH /api/users/:username`, `POST /api/users/:username/password`, `DELETE /api/users/:username` (tất cả tham số đường dẫn đều kiểm duyệt bằng `safePathSegment`).
 - **Rate limit & IP tin cậy:** Ngoài giới hạn theo IP (`AUTH_RATE_LIMIT_PER_MIN`), đăng nhập được giới hạn theo cặp `(băm username, IP)` (`AUTH_RATE_LIMIT_PER_USER_PER_MIN`); IP đăng nhập thành công đầy đủ (password + TOTP nếu bật) được nhớ trong `KNOWN_GOOD_IP_TTL_HOURS` giờ (mặc định `24`), bỏ qua IP proxy/BFF và xóa ngay khi đổi mật khẩu, vai trò hoặc xóa tài khoản.
 - **WebAuthn/Passkey:** Xem thiết kế và giao diện mở rộng tại [`docs/WEBAUTHN_DESIGN.md`](./docs/WEBAUTHN_DESIGN.md) (chưa triển khai `py_webauthn` / migration DB).
 

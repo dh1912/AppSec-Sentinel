@@ -13,13 +13,15 @@ python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 # 2. SOC_ADMIN_PASSWORD (>= 10 ký tự, không dùng giá trị mặc định)
 python3 -c "import secrets; print(secrets.token_urlsafe(20))"
 
-# 3. SOC_TOKEN_SECRET (>= 32 ký tự)
+# 3. SOC_TOKEN_SECRET (FastAPI, >= 32 ký tự) & BFF_TOKEN_SECRET (Express BFF, >= 32 ký tự, KHÁC SOC_TOKEN_SECRET)
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
-# 4. FIM_AGENT_TOKEN (>= 16 ký tự)
+# 4. FIM_AGENT_TOKEN (>= 16 ký tự) & METRICS_TOKEN (>= 16 ký tự cho /metrics và /api/v1/health/details)
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 
-# 5. BFF_SERVICE_TOKEN (>= 32 ký tự — dùng để suy khóa HKDF-SHA256)
+# 5. BFF_SERVICE_TOKEN (>= 32 ký tự — bắt buộc ở production để suy khóa HKDF-SHA256)
 python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 
 # 6. TOTP_ENCRYPTION_KEY (Fernet 32-byte urlsafe base64)
@@ -81,9 +83,11 @@ Nhờ `MultiFernet` và CLI `app.tools.rotate_totp_key`, người dùng không c
    ```
 5. **Xác nhận `failed=0` và `rotated` khớp số user cũ**, sau đó gỡ `<OLD_FERNET_KEY>` khỏi `TOTP_ENCRYPTION_KEYS_PREVIOUS` và recreate `sentinel-api`.
 
-## 4. Xoay vòng `SOC_TOKEN_SECRET`, `FIM_AGENT_TOKEN`, DB & Redis
+## 4. Xoay vòng `SOC_TOKEN_SECRET`, `BFF_TOKEN_SECRET`, `METRICS_TOKEN`, `FIM_AGENT_TOKEN`, DB & Redis
 
-- **`SOC_TOKEN_SECRET` (xoay khóa không gián đoạn):** Đặt `SOC_TOKEN_SECRET_PREVIOUS=<secret_cu>`, cập nhật `SOC_TOKEN_SECRET=<secret_moi>` và tăng `SOC_TOKEN_KEY_ID=k2` ở cả `backend/.env` và `.env` BFF rồi chạy `docker compose -f backend/docker-compose.yml up -d --force-recreate sentinel-api sentinel-bff`. Sau khi phiên cũ hết hạn, xóa `SOC_TOKEN_SECRET_PREVIOUS`. Để thu hồi phiên của một tài khoản cụ thể ngay lập tức, dùng `POST /api/v1/users/{username}/password` hoặc `PATCH /api/v1/users/{username}` (tự động tăng `token_version`).
+- **`SOC_TOKEN_SECRET` (FastAPI, xoay khóa không gián đoạn):** Đặt `SOC_TOKEN_SECRET_PREVIOUS=<secret_cu>`, cập nhật `SOC_TOKEN_SECRET=<secret_moi>` và tăng `SOC_TOKEN_KEY_ID=k2` trong `backend/.env` rồi recreate `sentinel-api`. Sau khi phiên cũ hết hạn, xóa `SOC_TOKEN_SECRET_PREVIOUS`.
+- **`BFF_TOKEN_SECRET` (Express BFF, tách biệt hoàn toàn khỏi `SOC_TOKEN_SECRET`):** Đặt `BFF_TOKEN_SECRET_PREVIOUS=<bff_secret_cu>`, cập nhật `BFF_TOKEN_SECRET=<bff_secret_moi>` (bắt buộc khác `SOC_TOKEN_SECRET`) và tăng `BFF_TOKEN_KEY_ID=bff-k2` rồi recreate `sentinel-bff`. Để thu hồi tức thì phiên của một tài khoản cụ thể (kể cả phiên BFF nhờ đối chiếu `X-Acting-Ver` với `token_version` trong DB), dùng `POST /api/v1/users/{username}/password`, `PATCH /api/v1/users/{username}` hoặc `DELETE /api/v1/users/{username}`.
+- **`METRICS_TOKEN`:** Cập nhật `METRICS_TOKEN` trong `backend/.env` và cấu hình header `X-Metrics-Token` của Prometheus scraper, sau đó recreate `sentinel-api`.
 - **`FIM_AGENT_TOKEN`:** Cập nhật `backend/.env` và recreate `sentinel-api` (và mọi agent FIM ngoài nếu có).
 - **`POSTGRES_PASSWORD`:** Đổi mật khẩu user PostgreSQL trước (`ALTER USER sentinel WITH PASSWORD '...';`), cập nhật `backend/.env`, recreate `sentinel-api`.
 - **`REDIS_PASSWORD`:** Cập nhật `backend/.env` và recreate đồng thời `redis` và `sentinel-api`.
@@ -136,8 +140,8 @@ Nhờ `MultiFernet` và CLI `app.tools.rotate_totp_key`, người dùng không c
 ## 7. Quan sát, Cảnh báo ngoài & Đánh giá Detector
 
 - **Log JSON có correlation ID:** đặt `LOG_FORMAT=json` trong `backend/.env`. Mỗi request nhận hoặc sinh `X-Request-ID` và gắn vào log JSON.
-- **Metrics Prometheus:** scrape `GET /metrics` từ mạng nội bộ/loopback (không kèm `X-Forwarded-For`) hoặc kèm Bearer token `viewer`; Nginx WAF trả `404` cho `/metrics` và `/api/v1/health/details` từ Internet.
-- **Healthcheck chi tiết:** `GET /api/v1/health/details` trả `200` khi PostgreSQL, Redis và thư mục FIM đều truy cập được; trả `503` (`"status": "degraded"`) khi có thành phần lỗi. Khi Express BFF không gọi được FastAPI, dashboard trả `503` (`backendUnavailable: true`) thay vì fallback sang Simulation.
+- **Metrics Prometheus (`X-Metrics-Token`):** `/metrics` và `/api/v1/health/details` **không** chấp nhận mọi IP private mà yêu cầu header `X-Metrics-Token` khớp `METRICS_TOKEN` (hoặc chữ ký BFF / Bearer token vai trò `viewer` trở lên). Cấu hình `prometheus.yml` với `authorization` hoặc `http_headers` (`X-Metrics-Token: <METRICS_TOKEN>` — xem chú thích trong `docs/observability/prometheus-alerts.yml`); Nginx WAF trả `404` cho `/metrics` và `/api/v1/health/details` từ Internet.
+- **Healthcheck chi tiết:** `GET /api/v1/health/details` (kèm `X-Metrics-Token` hoặc token `viewer`) trả `200` khi PostgreSQL, Redis và thư mục FIM đều truy cập được; trả `503` (`"status": "degraded"`) khi có thành phần lỗi. Khi Express BFF không gọi được FastAPI, dashboard trả `503` (`backendUnavailable: true`) thay vì fallback sang Simulation.
 - **Cảnh báo ngoài (Slack/Telegram/SMTP/Webhook):** điền các biến `ALERT_*` trong `backend/.env`. Mặc định chỉ chấp nhận `https://` tới địa chỉ công khai (`ALERT_ALLOW_PRIVATE_WEBHOOKS=false`) để chống SSRF, tự dedup trong `ALERT_DEDUP_SECONDS` và leo thang mức độ sau `ALERT_ESCALATE_AFTER_COUNT` lần lặp.
 - **Đánh giá chất lượng phát hiện:**
   ```bash
@@ -145,7 +149,7 @@ Nhờ `MultiFernet` và CLI `app.tools.rotate_totp_key`, người dùng không c
   python3 scripts/eval_detector.py --corpus holdout --min-recall 0.95 --max-fp-rate 0.05 --csv docs/benchmarks/detector_holdout_v2.csv
   python3 scripts/eval_detector.py --corpus holdout_blind --min-recall 0.90 --max-fp-rate 0.03 --csv docs/benchmarks/detector_holdout_blind.csv
   ```
-- **Khởi tạo / khôi phục 2FA ngoài băng tần cho admin:**
+- **Khởi tạo / khôi phục 2FA ngoài băng tần cho admin (bắt buộc khi `ADMIN_2FA_BOOTSTRAP_REQUIRED=true` ở production):**
   ```bash
   cd backend && python -m app.tools.bootstrap_2fa --user admin
   ```
@@ -167,9 +171,9 @@ docker build -t appsec-sentinel-backend:local -f backend/Dockerfile backend
 docker build -t appsec-sentinel-bff:local -f Dockerfile .
 ```
 
-**Biến môi trường bắt buộc khi chạy production (`APP_ENV=production` / `NODE_ENV=production`):**
-- Backend (`backend/.env`): `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SOC_ADMIN_PASSWORD`, `SOC_TOKEN_SECRET` (>= 32 ký tự), `FIM_AGENT_TOKEN` (>= 16 ký tự), `BFF_SERVICE_TOKEN` (>= 32 ký tự), `TOTP_ENCRYPTION_KEY` (Fernet key).
-- BFF (`.env` gốc): `SOC_ADMIN_PASSWORD` (hoặc `SOC_BOOTSTRAP_TOKEN`), `SOC_TOKEN_SECRET` (>= 32 ký tự), `FASTAPI_BACKEND_URL` và `FASTAPI_SERVICE_TOKEN` khi nối FastAPI; `TLS_CERT_PATH`/`TLS_KEY_PATH` hoặc `EXTERNAL_TLS_PROXY=true`.
+**Biến môi trường bắt buộc khi chạy production (`APP_ENV=production` mặc định / `NODE_ENV=production`):**
+- Backend (`backend/.env`): `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `SOC_ADMIN_PASSWORD`, `SOC_TOKEN_SECRET` (>= 32 ký tự), `FIM_AGENT_TOKEN` (>= 16 ký tự), `BFF_SERVICE_TOKEN` (>= 16 ký tự, khuyến nghị >= 32), `METRICS_TOKEN` (>= 16 ký tự), `TOTP_ENCRYPTION_KEY` (Fernet key). (Môi trường dev phải đặt tường minh `APP_ENV=development`.)
+- BFF (`.env` gốc): `SOC_ADMIN_PASSWORD` (hoặc `SOC_BOOTSTRAP_TOKEN`), `BFF_TOKEN_SECRET` (>= 32 ký tự, **khác** `SOC_TOKEN_SECRET`), `FASTAPI_BACKEND_URL` và `FASTAPI_SERVICE_TOKEN` (= `BFF_SERVICE_TOKEN`) khi nối FastAPI; `TLS_CERT_PATH`/`TLS_KEY_PATH` hoặc `EXTERNAL_TLS_PROXY=true`.
 - Không ghi giá trị secret thật vào Git, Dockerfile hoặc `.dockerignore` (đã loại `.env*`, `.data/`, `nginx/certs/*.key`, `*.crt`, `*.pem`).
 
 

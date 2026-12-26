@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import type { RouteContext } from './types.ts';
 import type { AttackEvent, AttackType } from '../../src/types.ts';
 import { FASTAPI_BACKEND_URL, resolveTrustedIp } from '../config.ts';
-import { asyncHandler, requireAdmin, requireAnalyst, requireAuth } from '../rbac.ts';
+import { asyncHandler, requireAdmin, requireAnalyst, requireAuth, safePathSegment } from '../rbac.ts';
 import { broadcast, MAX_SSE_CLIENTS, safeSseWrite, sseClients } from '../sse.ts';
 import {
   applyBlockIp,
@@ -253,7 +253,11 @@ export function registerEventRoutes(ctx: RouteContext): void {
   });
 
   app.patch('/api/events/:id', ...requireAnalyst, asyncHandler(async (req: Request, res: Response) => {
-    const { id } = req.params;
+    const id = safePathSegment(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Mã sự kiện không hợp lệ.' });
+      return;
+    }
     const { action } = req.body as { action?: 'acknowledge' | 'block_ip' };
     const actingUser = ctx.getActingUser(req);
 

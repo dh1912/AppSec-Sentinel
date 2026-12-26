@@ -129,6 +129,7 @@ class PostgresRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "soc-admin",
                     "admin",
                     settings.bff_key_id,
+                    1,
                 )
                 bff_headers = {
                     "X-BFF-Key-Id": settings.bff_key_id,
@@ -137,6 +138,7 @@ class PostgresRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     "X-BFF-Signature": sig,
                     "X-Acting-User": "soc-admin",
                     "X-Acting-Role": "admin",
+                    "X-Acting-Ver": "1",
                 }
                 first = await client.get("/api/v1/snapshot", headers=bff_headers)
                 second = await client.get("/api/v1/snapshot", headers=bff_headers)
@@ -229,3 +231,49 @@ class PostgresRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
         acquired_w2_after = await app_main.acquire_fim_leader_lock("it-worker-2")
         self.assertTrue(acquired_w2_after)
         await self.redis.eval(app_main.FIM_LEADER_RELEASE_LUA, 1, app_main.FIM_LEADER_KEY, "it-worker-2")
+
+    async def test_06_concurrent_totp_login_only_one_succeeds(self):
+        import asyncio
+        import time
+        import httpx
+        from app.core.config import settings
+        from app.core.db import AsyncSessionLocal, UserAccountModel
+        from app.core.security import _compute_totp_at, encrypt_totp_secret, generate_totp_secret, hash_password
+
+        username = "it_totp_race"
+        password = "RaceTestPassword!2026"
+        totp_secret = generate_totp_secret()
+        salt_b64, hash_b64 = hash_password(password)
+        async with AsyncSessionLocal() as db:
+            existing = await db.get(UserAccountModel, username)
+            if existing:
+                await db.delete(existing)
+                await db.commit()
+            db.add(
+                UserAccountModel(
+                    username=username,
+                    password_hash_b64=hash_b64,
+                    salt_b64=salt_b64,
+                    role="analyst",
+                    totp_enabled=True,
+                    totp_secret=encrypt_totp_secret(totp_secret, settings.totp_encryption_key),
+                    recovery_codes_json="[]",
+                    last_used_totp_step=0,
+                    token_version=1,
+                )
+            )
+            await db.commit()
+
+        totp_code = _compute_totp_at(totp_secret, int(time.time()) // 30)
+        transport = httpx.ASGITransport(app=self.app)
+        async with httpx.AsyncClient(transport=transport, base_url="https://localhost") as client:
+            async def _login_once():
+                return await client.post(
+                    "/api/v1/auth/login",
+                    json={"username": username, "password": password, "totp_code": totp_code},
+                    headers={"X-Forwarded-For": "198.51.100.250"},
+                )
+
+            res1, res2 = await asyncio.gather(_login_once(), _login_once())
+        self.assertEqual(sorted([res1.status_code, res2.status_code]), [200, 401])
+

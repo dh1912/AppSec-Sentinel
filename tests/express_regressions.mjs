@@ -186,6 +186,7 @@ test('Production aborts startup when FASTAPI_BACKEND_URL is enabled without stro
       FASTAPI_BACKEND_URL: 'http://backend.internal:8000',
       SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
       SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+      BFF_TOKEN_SECRET: 'fedcba9876543210fedcba9876543210fedcba9876543210',
       ALLOW_INTERNAL_HTTP_BACKEND: 'false',
     });
   }, /FASTAPI_BACKEND_URL must use https:\/\//);
@@ -356,6 +357,7 @@ test('FastAPI mode forwards trusted client IP on ingest and bridges live WebSock
     FASTAPI_BACKEND_URL: mockUrl,
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     FASTAPI_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
@@ -545,7 +547,8 @@ function verifyBffSignedRequest(req, bodyStr, expectedToken, seenNonces, expecte
   const sig = String(req.headers['x-bff-signature'] || '');
   const actUser = String(req.headers['x-acting-user'] || '');
   const actRole = String(req.headers['x-acting-role'] || '');
-  if (!keyId || keyId !== expectedKeyId || !ts || !nonce || !sig || !actUser || !actRole) {
+  const actVer = String(req.headers['x-acting-ver'] || '');
+  if (!keyId || keyId !== expectedKeyId || !ts || !nonce || !sig || !actUser || !actRole || !actVer) {
     return { ok: false, reason: 'missing_headers' };
   }
   if (seenNonces.has(`${keyId}:${nonce}`)) {
@@ -566,7 +569,17 @@ function verifyBffSignedRequest(req, bodyStr, expectedToken, seenNonces, expecte
   const qIdx = rawUrl.indexOf('?');
   const rawPath = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
   const rawQuery = qIdx === -1 ? '' : rawUrl.slice(qIdx + 1);
-  let target = path.posix.normalize(rawPath);
+  const decodedPath = rawPath
+    .split('/')
+    .map((seg) => {
+      try {
+        return decodeURIComponent(seg);
+      } catch {
+        return seg;
+      }
+    })
+    .join('/');
+  let target = path.posix.normalize(decodedPath);
   if (target !== '/' && target.endsWith('/')) target = target.slice(0, -1);
   if (rawQuery) {
     const pairs = rawQuery.split('&').filter(Boolean).map((p) => {
@@ -577,12 +590,12 @@ function verifyBffSignedRequest(req, bodyStr, expectedToken, seenNonces, expecte
     const enc = (s) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
     target = `${target}?${pairs.map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&')}`;
   }
-  const canonical = [(req.method || 'GET').toUpperCase(), target, bodyHash, ts, nonce.toLowerCase(), actUser, actRole, keyId].join('\n');
+  const canonical = [(req.method || 'GET').toUpperCase(), target, bodyHash, ts, nonce.toLowerCase(), actUser, actRole, actVer, keyId].join('\n');
   const expectedSig = crypto.createHmac('sha256', hkdfKey).update(canonical, 'utf8').digest('hex');
   if (sig !== expectedSig) {
     return { ok: false, reason: 'bad_signature', expectedSig, sig };
   }
-  return { ok: true, actUser, actRole, nonce, keyId };
+  return { ok: true, actUser, actRole, actVer, nonce, keyId };
 }
 
 test('Phase 6: FASTAPI_SERVICE_TOKEN HKDF X-BFF-* signing, 429 retry backoff, and WS burst snapshot debounce', async () => {
@@ -671,6 +684,7 @@ test('Phase 6: FASTAPI_SERVICE_TOKEN HKDF X-BFF-* signing, 429 retry backoff, an
     FASTAPI_SERVICE_KEY_ID: 'key-v2',
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
   });
@@ -742,11 +756,11 @@ test('Stage 5: Express BFF enforces multi-user RBAC (viewer/analyst/admin) and s
       if (req.url === '/api/v1/auth/login' && req.method === 'POST') {
         const parsed = JSON.parse(bodyStr || '{}');
         if (parsed.username === 'viewer1' && parsed.password === 'ViewerStrong!2026') {
-          res.end(JSON.stringify({ ok: true, token: 'fa-jwt-v', username: 'viewer1', role: 'viewer' }));
+          res.end(JSON.stringify({ ok: true, token: 'fa-jwt-v', username: 'viewer1', role: 'viewer', token_version: 2 }));
           return;
         }
         if (parsed.username === 'analyst1' && parsed.password === 'AnalystStrong!2026') {
-          res.end(JSON.stringify({ ok: true, token: 'fa-jwt-a', username: 'analyst1', role: 'analyst' }));
+          res.end(JSON.stringify({ ok: true, token: 'fa-jwt-a', username: 'analyst1', role: 'analyst', token_version: 3 }));
           return;
         }
         res.statusCode = 401;
@@ -795,6 +809,7 @@ test('Stage 5: Express BFF enforces multi-user RBAC (viewer/analyst/admin) and s
     FASTAPI_SERVICE_TOKEN: svcToken,
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
   });
@@ -852,6 +867,7 @@ test('Stage 5: Express BFF enforces multi-user RBAC (viewer/analyst/admin) and s
     assert.equal(ackCall.headers['x-service-token'], undefined);
     assert.equal(ackCall.headers['x-acting-user'], 'analyst1');
     assert.equal(ackCall.headers['x-acting-role'], 'analyst');
+    assert.equal(ackCall.headers['x-acting-ver'], '3');
     assert.equal(ackCall.headers['x-bff-key-id'], 'current');
     assert.match(String(ackCall.headers['x-bff-nonce']), /^[0-9a-f]{32}$/);
     assert.match(String(ackCall.headers['x-bff-signature']), /^[0-9a-f]{64}$/);
@@ -911,6 +927,7 @@ test('P0.1: Admin login without totp_code ALWAYS forwards to FastAPI (no local 2
     FASTAPI_BACKEND_URL: mockUrl,
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
   });
@@ -997,6 +1014,7 @@ test('P1.5 & P1.10: Express forwards real client IP to FastAPI and returns 503 w
     FASTAPI_SERVICE_TOKEN: 'svc-ip-secret-2026-xyz',
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
   });
@@ -1050,13 +1068,15 @@ test('P1.9: BFF token iss/aud/kid, secret rotation, and fail-closed tryRevokeTok
   assert.equal(claims.aud, 'appsec-sentinel-bff');
   assert.ok(claims.kid);
 
-  // Secret rotation: verify token signed with previous secret
+  // Secret rotation: verify token signed with previous secret (must include iss, aud, kid, ver)
   const payloadB64 = Buffer.from(
     JSON.stringify({
       sub: 'legacy',
       role: 'viewer',
+      ver: 1,
       iss: rbac.BFF_TOKEN_ISSUER,
       aud: rbac.BFF_TOKEN_AUDIENCE,
+      kid: 'old-key',
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 300,
       jti: 'rot_jti_1',
@@ -1067,6 +1087,36 @@ test('P1.9: BFF token iss/aud/kid, secret rotation, and fail-closed tryRevokeTok
   const rotatedToken = `${payloadB64}.${oldSig}`;
   assert.equal(rbac.verifyBearerToken(rotatedToken), null);
   assert.ok(rbac.verifyBearerToken(rotatedToken, { previousSecrets: [SOC_TOKEN_SECRET_OLD] }));
+
+  // Item 7: Tokens missing ANY of iss, aud, kid, or ver MUST be rejected
+  const baseClaims = {
+    sub: 'ops',
+    role: 'analyst',
+    ver: 2,
+    iss: rbac.BFF_TOKEN_ISSUER,
+    aud: rbac.BFF_TOKEN_AUDIENCE,
+    kid: 'k1',
+    iat: Math.floor(Date.now() / 1000),
+    exp: Math.floor(Date.now() / 1000) + 300,
+    jti: 'req_claims_jti',
+  };
+  const signWith = (obj, secret) => {
+    const b64 = Buffer.from(JSON.stringify(obj), 'utf-8').toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(b64, 'ascii').digest('base64url');
+    return `${b64}.${sig}`;
+  };
+  for (const field of ['iss', 'aud', 'kid', 'ver']) {
+    const missing = { ...baseClaims };
+    delete missing[field];
+    const tok = signWith(missing, SOC_TOKEN_SECRET_OLD);
+    assert.equal(
+      rbac.verifyBearerToken(tok, { previousSecrets: [SOC_TOKEN_SECRET_OLD] }),
+      null,
+      `Token missing ${field} must be rejected`,
+    );
+  }
+  const invalidVerTok = signWith({ ...baseClaims, ver: 0 }, SOC_TOKEN_SECRET_OLD);
+  assert.equal(rbac.verifyBearerToken(invalidVerTok, { previousSecrets: [SOC_TOKEN_SECRET_OLD] }), null);
 
   // Fail-closed revocation store when full (no FIFO eviction)
   const backup = new Map(rbac.revokedTokens);
@@ -1207,6 +1257,7 @@ test('B2c & B5: 2FA enrollment forwarding, /api/auth/password, /api/users admin 
     FASTAPI_SERVICE_TOKEN: svcToken,
     SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
     SOC_TOKEN_SECRET: '0123456789abcdef0123456789abcdef0123456789abcdef',
+    BFF_TOKEN_SECRET: 'bff-distinct-secret-0123456789abcdef0123456789ab',
     EXTERNAL_TLS_PROXY: 'true',
     TRUSTED_PROXIES: '127.0.0.1',
   });
@@ -1283,6 +1334,371 @@ test('B2c & B5: 2FA enrollment forwarding, /api/auth/password, /api/users admin 
     const snapBody = await snapRes.json();
     assert.equal(snapBody.backendUnavailable, true);
     assert.equal(snapBody.dataSourceMode, undefined);
+  } finally {
+    await srv.stop();
+    mockFastApi.closeAllConnections?.();
+    await new Promise((r) => mockFastApi.close(r));
+  }
+});
+
+test('Item 7: Production rejects missing/shared BFF_TOKEN_SECRET and BFF rejects tokens signed with SOC_TOKEN_SECRET', async () => {
+  const sharedSecret = 'shared-secret-value-0123456789abcdef0123456789ab';
+
+  // 1. Missing BFF_TOKEN_SECRET when FASTAPI_BACKEND_URL is enabled -> startup abort
+  await assert.rejects(async () => {
+    await startExpressServer({
+      NODE_ENV: 'production',
+      EXTERNAL_TLS_PROXY: 'true',
+      TRUSTED_PROXIES: '127.0.0.1',
+      FASTAPI_BACKEND_URL: 'http://127.0.0.1:8000',
+      SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
+      SOC_TOKEN_SECRET: sharedSecret,
+      BFF_TOKEN_SECRET: '',
+    });
+  }, /BFF_TOKEN_SECRET must be configured/);
+
+  // 2. BFF_TOKEN_SECRET === SOC_TOKEN_SECRET -> startup abort
+  await assert.rejects(async () => {
+    await startExpressServer({
+      NODE_ENV: 'production',
+      EXTERNAL_TLS_PROXY: 'true',
+      TRUSTED_PROXIES: '127.0.0.1',
+      FASTAPI_BACKEND_URL: 'http://127.0.0.1:8000',
+      SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
+      SOC_TOKEN_SECRET: sharedSecret,
+      BFF_TOKEN_SECRET: sharedSecret,
+    });
+  }, /BFF_TOKEN_SECRET must be distinct from SOC_TOKEN_SECRET/);
+
+  // 3. Running BFF with distinct secrets rejects a token forged with SOC_TOKEN_SECRET
+  const srv = await startExpressServer({
+    NODE_ENV: 'production',
+    EXTERNAL_TLS_PROXY: 'true',
+    TRUSTED_PROXIES: '127.0.0.1',
+    FASTAPI_BACKEND_URL: '',
+    SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
+    SOC_TOKEN_SECRET: sharedSecret,
+    BFF_TOKEN_SECRET: 'bff-only-secret-value-fedcba9876543210fedcba9876',
+  });
+  try {
+    const forgedPayload = Buffer.from(
+      JSON.stringify({
+        sub: 'admin',
+        role: 'admin',
+        ver: 1,
+        iss: 'appsec-sentinel-bff',
+        aud: 'appsec-sentinel-bff',
+        kid: 'current',
+        iat: Math.floor(Date.now() / 1000),
+        exp: Math.floor(Date.now() / 1000) + 3600,
+        jti: 'forged_soc_secret_jti',
+      }),
+      'utf-8',
+    ).toString('base64url');
+    const forgedSig = crypto
+      .createHmac('sha256', sharedSecret)
+      .update(forgedPayload, 'ascii')
+      .digest('base64url');
+    const forgedRes = await fetch(`${srv.baseUrl}/api/snapshot`, {
+      headers: {
+        'X-Forwarded-Proto': 'https',
+        Authorization: `Bearer ${forgedPayload}.${forgedSig}`,
+      },
+    });
+    assert.equal(forgedRes.status, 401);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test('Item 8: safePathSegment rejects .., dot-only, slashes, encoded %, and invalid IPs while allowing IPv6', async () => {
+  const rbac = await import('../server/rbac.ts');
+
+  // Unit tests for safePathSegment & USERNAME_RE
+  for (const bad of ['', '.', '..', '...', 'a/b', 'a\\b', 'foo%2e', 'id with space', 'bad$char', 'evil\x00id']) {
+    assert.equal(rbac.safePathSegment(bad), null, `safePathSegment must reject ${JSON.stringify(bad)}`);
+  }
+  assert.equal(rbac.safePathSegment('EVT-123_abc.1'), 'EVT-123_abc.1');
+  assert.equal(rbac.safePathSegment('2001:db8::1'), null);
+  assert.equal(rbac.safePathSegment('2001:db8::1', { allowIpv6: true }), '2001:db8::1');
+  assert.equal(rbac.USERNAME_RE.test('..'), false);
+  assert.equal(rbac.USERNAME_RE.test('...'), false);
+  assert.equal(rbac.USERNAME_RE.test('alice.soc'), true);
+
+  // HTTP integration tests against Express BFF + mock FastAPI
+  const svcToken = 'svc-item8-secret-2026-xyz-012345';
+  const forwardedPaths = [];
+  const seenNonces = new Set();
+
+  const mockFastApi = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf-8');
+      res.setHeader('Content-Type', 'application/json');
+      if (req.url === '/api/v1/auth/login') {
+        res.end(JSON.stringify({ ok: true, token: 'fa-admin', username: 'admin', role: 'admin', token_version: 1 }));
+        return;
+      }
+      const check = verifyBffSignedRequest(req, bodyStr, svcToken, seenNonces, 'current');
+      if (!check.ok) {
+        res.statusCode = 401;
+        res.end(JSON.stringify({ detail: check.reason }));
+        return;
+      }
+      forwardedPaths.push(`${req.method} ${req.url}`);
+      if (req.url === '/api/v1/snapshot') {
+        res.end(JSON.stringify({
+          dataSourceMode: 'fastapi',
+          events: [],
+          blockedIps: [],
+          whitelist: [],
+          fimFiles: [],
+          vulns: [],
+          rules: [],
+          trafficSeries: [],
+          roadmap: [],
+          stats: { totalEvents24h: 0, criticalAlerts: 0, activeBlockedIps: 0, fimAlerts: 0, openVulns: 0 },
+        }));
+        return;
+      }
+      res.end(JSON.stringify({ ok: true }));
+    });
+  });
+
+  await new Promise((resolve) => mockFastApi.listen(0, '127.0.0.1', resolve));
+  const mockUrl = `http://127.0.0.1:${mockFastApi.address().port}`;
+  const srv = await startExpressServer({
+    NODE_ENV: 'production',
+    FASTAPI_BACKEND_URL: mockUrl,
+    FASTAPI_SERVICE_TOKEN: svcToken,
+    SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
+    BFF_TOKEN_SECRET: 'bff-item8-distinct-secret-0123456789abcdef012345',
+    EXTERNAL_TLS_PROXY: 'true',
+    TRUSTED_PROXIES: '127.0.0.1',
+  });
+  const tlsHeaders = { 'X-Forwarded-Proto': 'https', 'Content-Type': 'application/json' };
+  try {
+    const loginRes = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: tlsHeaders,
+      body: JSON.stringify({ username: 'admin', password: 'SuperStrongAdmin!2026' }),
+    });
+    const { token } = await loginRes.json();
+    const authHeaders = { ...tlsHeaders, Authorization: `Bearer ${token}` };
+
+    // 1. Dot-only username on create/patch/password/delete -> 400
+    const badCreate = await fetch(`${srv.baseUrl}/api/users`, {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ username: '...', role: 'analyst', password: 'StrongPassword!2026' }),
+    });
+    assert.equal(badCreate.status, 400);
+
+    const rawHttpRequest = (method, rawPath, bodyObj = null) =>
+      new Promise((resolve, reject) => {
+        const u = new URL(srv.baseUrl);
+        const bodyStr = bodyObj ? JSON.stringify(bodyObj) : '';
+        const req = http.request(
+          {
+            hostname: u.hostname,
+            port: Number(u.port),
+            path: rawPath,
+            method,
+            headers: {
+              ...authHeaders,
+              ...(bodyStr ? { 'Content-Length': Buffer.byteLength(bodyStr) } : {}),
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode));
+          },
+        );
+        req.on('error', reject);
+        if (bodyStr) req.write(bodyStr);
+        req.end();
+      });
+
+    for (const seg of ['%2e%2e', '...', '%252e%252e', 'bad%2fuser']) {
+      assert.equal(await rawHttpRequest('PATCH', `/api/users/${seg}`, { role: 'viewer' }), 400, `PATCH /api/users/${seg} must return 400`);
+      assert.equal(await rawHttpRequest('DELETE', `/api/users/${seg}`), 400, `DELETE /api/users/${seg} must return 400`);
+      assert.equal(await rawHttpRequest('PATCH', `/api/events/${seg}`, { action: 'acknowledge' }), 400, `PATCH /api/events/${seg} must return 400`);
+      assert.equal(await rawHttpRequest('PATCH', `/api/rules/${seg}`, { enabled: false }), 400, `PATCH /api/rules/${seg} must return 400`);
+      assert.equal(await rawHttpRequest('DELETE', `/api/firewall/block/${seg}`), 400, `DELETE /api/firewall/block/${seg} must return 400`);
+      assert.equal(await rawHttpRequest('DELETE', `/api/firewall/whitelist/${seg}`), 400, `DELETE /api/firewall/whitelist/${seg} must return 400`);
+    }
+
+    // Ensure NONE of those traversal requests reached FastAPI
+    assert.equal(forwardedPaths.length, 0);
+
+    // 2. Valid IPv6 address encoded in URL IS allowed and forwarded cleanly
+    const okIpv6 = await fetch(`${srv.baseUrl}/api/firewall/block/${encodeURIComponent('2001:db8::1')}`, {
+      method: 'DELETE',
+      headers: authHeaders,
+    });
+    assert.equal(okIpv6.status, 200);
+    assert.ok(forwardedPaths.includes('DELETE /api/v1/firewall/block/2001%3Adb8%3A%3A1'));
+  } finally {
+    await srv.stop();
+    mockFastApi.closeAllConnections?.();
+    await new Promise((r) => mockFastApi.close(r));
+  }
+});
+
+test('Item 10: resolveEnrollmentOrSession handles both BFF session Bearer token and FastAPI enrollment Bearer header without premature 401', async () => {
+  const svcToken = 'svc-item10-secret-2026-xyz-01234';
+  const seenNonces = new Set();
+  const seenSetupAuthModes = [];
+  const seenVerifyAuthModes = [];
+
+  const mockFastApi = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const bodyStr = Buffer.concat(chunks).toString('utf-8');
+      res.setHeader('Content-Type', 'application/json');
+
+      if (req.url === '/api/v1/auth/login' && req.method === 'POST') {
+        res.end(JSON.stringify({ ok: true, token: 'fa-jwt', username: 'analyst1', role: 'analyst', token_version: 4 }));
+        return;
+      }
+
+      if (req.url === '/api/v1/auth/2fa/setup' && req.method === 'POST') {
+        if (req.headers.authorization === 'Bearer fastapi-enroll-header-token') {
+          seenSetupAuthModes.push('enrollment_header');
+          res.end(JSON.stringify({
+            ok: true,
+            secret: 'JBSWY3DPEHPK3PXP',
+            otpauth_uri: 'otpauth://totp/AppSec:enroll_user?secret=JBSWY3DPEHPK3PXP',
+            totp_enabled: false,
+            verify_token: 'fastapi-verify-header-token',
+          }));
+          return;
+        }
+        const check = verifyBffSignedRequest(req, bodyStr, svcToken, seenNonces, 'current');
+        if (check.ok) {
+          seenSetupAuthModes.push(`bff:${check.actUser}:${check.actRole}:v${check.actVer}`);
+          res.end(JSON.stringify({
+            ok: true,
+            secret: 'NB2HI4DTHIXS653X',
+            otpauth_uri: 'otpauth://totp/AppSec:analyst1?secret=NB2HI4DTHIXS653X',
+            totp_enabled: false,
+          }));
+          return;
+        }
+        res.statusCode = 401;
+        res.end(JSON.stringify({ detail: 'Unauthorized setup' }));
+        return;
+      }
+
+      if (req.url === '/api/v1/auth/2fa/verify' && req.method === 'POST') {
+        if (req.headers.authorization === 'Bearer fastapi-verify-header-token') {
+          seenVerifyAuthModes.push('enrollment_header');
+          res.end(JSON.stringify({
+            ok: true,
+            totp_enabled: true,
+            recovery_codes: ['1111-2222'],
+            username: 'enroll_user',
+            role: 'analyst',
+            token_version: 2,
+          }));
+          return;
+        }
+        const check = verifyBffSignedRequest(req, bodyStr, svcToken, seenNonces, 'current');
+        if (check.ok) {
+          seenVerifyAuthModes.push(`bff:${check.actUser}:${check.actRole}:v${check.actVer}`);
+          res.end(JSON.stringify({
+            ok: true,
+            totp_enabled: true,
+            recovery_codes: ['3333-4444'],
+            username: check.actUser,
+            role: check.actRole,
+            token_version: 5,
+          }));
+          return;
+        }
+        res.statusCode = 401;
+        res.end(JSON.stringify({ detail: 'Unauthorized verify' }));
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end(JSON.stringify({ detail: 'Not found' }));
+    });
+  });
+
+  await new Promise((resolve) => mockFastApi.listen(0, '127.0.0.1', resolve));
+  const mockUrl = `http://127.0.0.1:${mockFastApi.address().port}`;
+  const srv = await startExpressServer({
+    NODE_ENV: 'production',
+    FASTAPI_BACKEND_URL: mockUrl,
+    FASTAPI_SERVICE_TOKEN: svcToken,
+    SOC_ADMIN_PASSWORD: 'SuperStrongAdmin!2026',
+    BFF_TOKEN_SECRET: 'bff-item10-distinct-secret-0123456789abcdef01234',
+    EXTERNAL_TLS_PROXY: 'true',
+    TRUSTED_PROXIES: '127.0.0.1',
+  });
+  const tlsHeaders = { 'X-Forwarded-Proto': 'https', 'Content-Type': 'application/json' };
+  try {
+    // 1. Missing Authorization & missing body token -> 401
+    const unauthRes = await fetch(`${srv.baseUrl}/api/auth/2fa/setup`, {
+      method: 'POST',
+      headers: tlsHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(unauthRes.status, 401);
+
+    // 2. Branch A: FastAPI enrollment/verify tokens sent via Authorization: Bearer header
+    const enrollSetup = await fetch(`${srv.baseUrl}/api/auth/2fa/setup`, {
+      method: 'POST',
+      headers: { ...tlsHeaders, Authorization: 'Bearer fastapi-enroll-header-token' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(enrollSetup.status, 200);
+    const enrollSetupJson = await enrollSetup.json();
+    assert.equal(enrollSetupJson.secret, 'JBSWY3DPEHPK3PXP');
+    assert.equal(enrollSetupJson.verifyToken, 'fastapi-verify-header-token');
+
+    const enrollVerify = await fetch(`${srv.baseUrl}/api/auth/2fa/verify`, {
+      method: 'POST',
+      headers: { ...tlsHeaders, Authorization: 'Bearer fastapi-verify-header-token' },
+      body: JSON.stringify({ code: '123456' }),
+    });
+    assert.equal(enrollVerify.status, 200);
+    const enrollVerifyJson = await enrollVerify.json();
+    assert.equal(enrollVerifyJson.totpEnabled, true);
+    assert.ok(enrollVerifyJson.token);
+
+    // 3. Branch B: Active BFF session Bearer token -> signed X-BFF-* + X-Acting-* headers
+    const loginRes = await fetch(`${srv.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: tlsHeaders,
+      body: JSON.stringify({ username: 'analyst1', password: 'StrongPassword!2026' }),
+    });
+    assert.equal(loginRes.status, 200);
+    const { token: bffToken } = await loginRes.json();
+
+    const sessionSetup = await fetch(`${srv.baseUrl}/api/auth/2fa/setup`, {
+      method: 'POST',
+      headers: { ...tlsHeaders, Authorization: `Bearer ${bffToken}` },
+      body: JSON.stringify({}),
+    });
+    assert.equal(sessionSetup.status, 200);
+    const sessionSetupJson = await sessionSetup.json();
+    assert.equal(sessionSetupJson.secret, 'NB2HI4DTHIXS653X');
+
+    const sessionVerify = await fetch(`${srv.baseUrl}/api/auth/2fa/verify`, {
+      method: 'POST',
+      headers: { ...tlsHeaders, Authorization: `Bearer ${bffToken}` },
+      body: JSON.stringify({ code: '654321' }),
+    });
+    assert.equal(sessionVerify.status, 200);
+    const sessionVerifyJson = await sessionVerify.json();
+    assert.equal(sessionVerifyJson.token_version, 5);
+
+    assert.deepEqual(seenSetupAuthModes, ['enrollment_header', 'bff:analyst1:analyst:v4']);
+    assert.deepEqual(seenVerifyAuthModes, ['enrollment_header', 'bff:analyst1:analyst:v4']);
   } finally {
     await srv.stop();
     mockFastApi.closeAllConnections?.();

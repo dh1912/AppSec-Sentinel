@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+
+os.environ.setdefault("APP_ENV", "development")
+
 
 def reset_global_test_state() -> None:
     """Clear all module-level caches, throttles, and fallback buckets between tests."""

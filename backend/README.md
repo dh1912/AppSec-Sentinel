@@ -8,11 +8,11 @@ Thư mục này chứa cụm dịch vụ backend bảo mật viết bằng Pytho
    - Chuỗi migration `0001_initial_schema` -> `0002_rule_mode` -> `0003_vuln_last_seen` -> `0004_rbac_audit_2fa` -> `0005_rule_anomaly_threshold` -> `0006_totp_encryption_and_recovery` -> `0007_token_version_and_rule_controls` -> `0008_ml_detection_metadata`.
 
 2. **Bảo mật, Middleware & FIM (`app/core/`, `app/middleware/`, `app/agent/`, `app/tools/`)**:
-   - `app/core/config.py`: Fail-closed ở `production`. Ở môi trường `development`, khi bỏ trống `SOC_TOKEN_SECRET`, `FIM_AGENT_TOKEN` hoặc `TOTP_ENCRYPTION_KEY`, hệ thống sinh một lần và ghi nguyên tử vào `.data/dev-secrets.json` (quyền `0600`) để các worker Uvicorn dev dùng chung khóa.
-   - `app/core/security.py`: Bearer token (HMAC-SHA256 bắt buộc claim `role`); xác thực BFF bằng **HKDF-SHA256 HMAC** (`X-BFF-Key-Id`, `X-BFF-Timestamp`, `X-BFF-Nonce`, `X-BFF-Signature`, `X-Acting-User`, `X-Acting-Role`) ràng buộc `METHOD`, canonical path/query, SHA-256 raw body, độ lệch tối đa `30s`, chống replay qua Redis atomic `SET NX EX 90` (**fail-closed HTTP 503** khi Redis lỗi), hỗ trợ xoay khóa `current` / `previous`; băm mật khẩu `scrypt`; mã hóa TOTP bằng **Fernet / MultiFernet** (`TOTP_ENCRYPTION_KEY` + `TOTP_ENCRYPTION_KEYS_PREVIOUS`); chống replay `last_used_totp_step`; mã khôi phục dùng một lần.
-   - `app/middleware/http_collector.py`: Pure ASGI middleware bắt buộc HTTPS trong production, phân tách control plane, giới hạn body (HTTP 413), lưu `raw_body_sha256` vào `scope["state"]`, quét `username`/`totp_code` trên `/api/v1/auth/login` mà **không bao giờ lưu trường `password`**, bắt lỗi không mong muốn trong `inspect_signatures` (ghi sự kiện `WAF-ERROR` có throttle và trả `403` nếu `FAIL_CLOSED_ON_WAF_ERROR=true`).
+   - `app/core/config.py`: Mặc định `APP_ENV=production` (fail-closed nếu thiếu secret; dev phải đặt tường minh `APP_ENV=development`). Ở môi trường `development`, khi bỏ trống `SOC_TOKEN_SECRET`, `FIM_AGENT_TOKEN` hoặc `TOTP_ENCRYPTION_KEY`, hệ thống sinh một lần và ghi nguyên tử vào `.data/dev-secrets.json` (quyền `0600`) để các worker Uvicorn dev dùng chung khóa.
+   - `app/core/security.py`: Bearer token (HMAC-SHA256 bắt buộc claim `role`); xác thực BFF bằng **HKDF-SHA256 HMAC** (`X-BFF-Key-Id`, `X-BFF-Timestamp`, `X-BFF-Nonce`, `X-BFF-Signature`, `X-Acting-User`, `X-Acting-Role`, `X-Acting-Ver`) ràng buộc `METHOD`, canonical path/query, SHA-256 raw body, độ lệch tối đa `30s`, chống replay qua Redis atomic `SET NX EX 90` (**fail-closed HTTP 503** khi Redis lỗi), đối chiếu `token_version` & vai trò mới nhất từ PostgreSQL, hỗ trợ xoay khóa `current` / `previous`; băm mật khẩu `scrypt`; mã hóa TOTP bằng **Fernet / MultiFernet** (`TOTP_ENCRYPTION_KEY` + `TOTP_ENCRYPTION_KEYS_PREVIOUS`); chống replay `last_used_totp_step` kèm khóa dòng `SELECT FOR UPDATE`; mã khôi phục dùng một lần.
+   - `app/middleware/http_collector.py`: Pure ASGI middleware bắt buộc HTTPS trong production, chỉ miễn quét cho request nội bộ từ proxy tin cậy không mang `X-Forwarded-For`/`X-Real-IP` của client thật, giới hạn body (HTTP 413), lưu `raw_body_sha256` vào `scope["state"]`, quét `username`/`totp_code` trên `/api/v1/auth/login` mà **không bao giờ lưu trường `password`**, bắt lỗi không mong muốn trong `inspect_signatures` (ghi sự kiện `WAF-ERROR` có throttle và trả `403` nếu `FAIL_CLOSED_ON_WAF_ERROR=true`).
    - `app/agent/fim_watcher.py`: Daemon Watchdog + `hashlib.sha256` giám sát `FIM_WATCH_PATHS` với khóa leader Redis (`sentinel:fim:leader`) và tự dừng observer khi mất lock.
-   - `app/tools/rotate_totp_key.py`: CLI xoay khóa mã hóa TOTP offline (`python -m app.tools.rotate_totp_key [--dry-run]`).
+   - `app/tools/rotate_totp_key.py` & `app/tools/bootstrap_2fa.py`: CLI xoay khóa mã hóa TOTP offline (`python -m app.tools.rotate_totp_key [--dry-run]`) và khởi tạo 2FA ngoài băng tần cho admin (`python -m app.tools.bootstrap_2fa --user admin`).
 
 3. **Động cơ Phát hiện Hai Pha (`app/engine/`)**:
    - `app/engine/detector.py`: Chuẩn hóa URL/Unicode/Hex/HTML nhiều tầng; kiểm tra độ sâu JSON (`MAX_JSON_NESTING_DEPTH=200`) bằng fast-path trước `json.loads` và duyệt stack lặp (chống `RecursionError`); **Phase 1** chấm điểm chữ ký & cộng dồn bất thường (hỗ trợ `enforce` / `detect_only`); **Phase 2** giới hạn tần suất qua Redis ZSET Sliding Window.
@@ -25,20 +25,22 @@ Thư mục này chứa cụm dịch vụ backend bảo mật viết bằng Pytho
 
 ## Biến môi trường (`backend/.env`)
 
-Tham khảo mẫu tại [`backend/.env.example`](./.env.example):
+Tham khảo mẫu tại [`.env.example`](../.env.example):
 
 | Biến | Bắt buộc (Prod) | Mặc định | Mô tả |
 | --- | --- | --- | --- |
-| `APP_ENV` | Khuyến nghị | `production` | Môi trường chạy (`development` / `production`) |
+| `APP_ENV` | Mặc định `production` | `production` | Môi trường chạy (`production` mặc định; phải đặt `development` khi chạy dev) |
 | `BFF_NODE_ENV` | Không | `production` | `NODE_ENV` cho container `sentinel-bff` |
 | `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Có | `sentinel` / *(trống)* | Thông số kết nối PostgreSQL |
 | `REDIS_PASSWORD` | Có | *(trống)* | Mật khẩu xác thực Redis |
 | `SOC_ADMIN_PASSWORD` | Có | *(trống)* | Mật khẩu tài khoản admin gốc (>= 10 ký tự) |
-| `SOC_TOKEN_SECRET` | Có | *(tự sinh dev-secrets)* | Secret ký Bearer token (>= 32 ký tự) |
+| `SOC_TOKEN_SECRET` | Có | *(tự sinh dev-secrets)* | Secret ký Bearer token của FastAPI (>= 32 ký tự) |
+| `BFF_TOKEN_SECRET` | Có (BFF) | *(tự sinh khi dev)* | Secret ký Bearer token riêng của Express BFF (>= 32 ký tự, **khác** `SOC_TOKEN_SECRET`) |
 | `FIM_AGENT_TOKEN` | Có | *(tự sinh dev-secrets)* | Token nội bộ xác thực cảnh báo FIM (>= 16 ký tự) |
+| `METRICS_TOKEN` | Có | *(trống)* | Token >= 16 ký tự cho header `X-Metrics-Token` truy cập `/metrics` và `/api/v1/health/details` |
 | `TOTP_ENCRYPTION_KEY` | Có | *(tự sinh dev-secrets)* | Khóa Fernet chính (32-byte urlsafe base64) mã hóa `totp_secret` |
 | `TOTP_ENCRYPTION_KEYS_PREVIOUS` | Tuỳ chọn | *(trống)* | Danh sách khóa Fernet cũ (phân tách dấu phẩy) phục vụ xoay khóa `MultiFernet` |
-| `BFF_SERVICE_TOKEN` | Khuyến nghị | *(trống)* | Token gốc (>= 16 ký tự) suy khóa HKDF-SHA256 xác thực request từ BFF |
+| `BFF_SERVICE_TOKEN` | Có | *(trống)* | Token gốc (>= 16 ký tự) suy khóa HKDF-SHA256 xác thực request từ BFF |
 | `BFF_SERVICE_TOKEN_PREVIOUS` | Tuỳ chọn | *(trống)* | Token BFF cũ trong cửa sổ xoay khóa không gián đoạn |
 | `BFF_KEY_ID` / `BFF_PREVIOUS_KEY_ID` | Không | `current` / `previous` | Định danh khóa dùng trong `X-BFF-Key-Id` |
 | `FASTAPI_SERVICE_KEY_ID` | Không | `current` | Key ID Express BFF gửi sang FastAPI |
@@ -49,7 +51,8 @@ Tham khảo mẫu tại [`backend/.env.example`](./.env.example):
 | `REQUIRE_HTTPS_IN_PRODUCTION` | Không | `true` | Chặn HTTP thường trong production |
 | `TLS_TERMINATED_BY_PROXY` / `EXTERNAL_TLS_TERMINATION` | Tuỳ kiến trúc | `true` / `false` | Khai báo proxy hoặc TLS termination ngoài |
 | `REQUIRE_2FA` | Không | `true` (prod) / `false` (dev) | Bắt buộc TOTP 2FA khi chạy production |
-| `FAIL_CLOSED_ON_REDIS_ERROR` | Không | `true` (prod) / `false` (dev) | Trả HTTP 503 khi không truy vấn được Redis blocklist |
+| `ADMIN_2FA_BOOTSTRAP_REQUIRED` | Không | `true` (prod) / `false` (dev) | Bắt buộc bootstrap 2FA ngoại tuyến cho `admin`/`soc-admin` thay vì cấp `enrollment_token` qua mạng |
+| `FAIL_CLOSED_ON_REDIS_ERROR` | Không | `true` (prod) / `false` (dev) | Fail-closed (`HTTP 503` + bỏ qua chu kỳ `ttl_reaper_loop`) khi Redis lỗi |
 | `BLOCK_DEEPLY_NESTED_JSON` | Không | `true` | Chặn JSON lồng quá sâu (> 200 cấp) chống DoS |
 | `FAIL_CLOSED_ON_WAF_ERROR` | Không | `false` | Trả HTTP 403 thay vì cho qua khi bộ lọc WAF phát sinh ngoại lệ |
 | `ACCOUNT_LOCKOUT_THRESHOLD` / `ACCOUNT_LOCKOUT_MINUTES` | Không | `5` / `15` | Ngưỡng khóa đăng nhập sai theo `(username, ip)` & thời gian khóa |

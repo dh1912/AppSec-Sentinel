@@ -52,6 +52,7 @@ class BffSigningVectorsTests(unittest.TestCase):
                     acting_user=vec["acting_user"],
                     acting_role=vec["acting_role"],
                     key_id=vec["key_id"],
+                    acting_ver=vec["acting_ver"],
                 )
                 self.assertEqual(sig, vec["expected_signature"])
 
@@ -66,12 +67,13 @@ class BffSigningVectorsTests(unittest.TestCase):
                     nonce=vec["nonce"],
                     acting_user=vec["acting_user"],
                     acting_role=vec["acting_role"],
+                    acting_ver=str(vec["acting_ver"]),
                     signature=sig,
                     now_ts=vec["timestamp"],
                 )
                 self.assertEqual(
                     verified,
-                    (vec["acting_user"], vec["acting_role"], vec["nonce"], vec["key_id"]),
+                    (vec["acting_user"], vec["acting_role"], vec["acting_ver"], vec["nonce"], vec["key_id"]),
                 )
 
 

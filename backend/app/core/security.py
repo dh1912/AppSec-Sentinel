@@ -350,7 +350,7 @@ def verify_totp_code_with_step(
     for_time: int | None = None,
 ) -> tuple[bool, int | None]:
     clean_code = (code or "").strip()
-    if not secret or len(clean_code) != 6 or not clean_code.isdigit():
+    if not secret or not re.fullmatch(r"[0-9]{6}", clean_code):
         return False, None
     ts = int(for_time if for_time is not None else time.time())
     current_step = ts // 30
@@ -362,7 +362,7 @@ def verify_totp_code_with_step(
             expected = _compute_totp_at(secret, step)
         except (ValueError, binascii.Error, struct.error):
             return False, None
-        if hmac.compare_digest(clean_code, expected):
+        if hmac.compare_digest(clean_code.encode("utf-8"), expected.encode("utf-8")):
             return True, step
     return False, None
 
@@ -474,6 +474,7 @@ def sign_bff_request(
     acting_user: str,
     acting_role: str,
     key_id: str,
+    acting_ver: int | str = 1,
 ) -> str:
     raw_path, _, raw_query = path_with_query.partition("?")
     canonical_target = canonicalize_request_target(raw_path, raw_query)
@@ -486,6 +487,7 @@ def sign_bff_request(
             nonce.strip().lower(),
             acting_user.strip(),
             acting_role.strip(),
+            str(acting_ver).strip(),
             key_id.strip(),
         ]
     ).encode("utf-8")
@@ -506,7 +508,8 @@ def verify_bff_request_signature(
     signature: str | None,
     max_skew_seconds: int = 30,
     now_ts: int | None = None,
-) -> tuple[str, str, str, str] | None:
+    acting_ver: str | None = None,
+) -> tuple[str, str, int, str, str] | None:
     if not all(
         isinstance(val, str) and bool(val.strip())
         for val in (
@@ -519,6 +522,7 @@ def verify_bff_request_signature(
             nonce,
             acting_user,
             acting_role,
+            acting_ver,
             signature,
         )
     ):
@@ -529,13 +533,21 @@ def verify_bff_request_signature(
         and nonce is not None
         and acting_user is not None
         and acting_role is not None
+        and acting_ver is not None
         and signature is not None
     )
     clean_user = acting_user.strip()
     clean_role = acting_role.strip()
+    clean_ver = acting_ver.strip()
     clean_nonce = nonce.strip().lower()
     clean_key_id = key_id.strip()
-    if not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", clean_user) or clean_role not in VALID_RBAC_ROLES:
+    if (
+        not re.fullmatch(r"\.*[a-zA-Z0-9_-][a-zA-Z0-9._-]*", clean_user)
+        or len(clean_user) > 64
+        or clean_role not in VALID_RBAC_ROLES
+    ):
+        return None
+    if not re.fullmatch(r"[1-9][0-9]{0,9}", clean_ver):
         return None
     if not re.fullmatch(r"[0-9a-f]{16,64}", clean_nonce):
         return None
@@ -543,6 +555,7 @@ def verify_bff_request_signature(
         return None
     try:
         ts_int = int(timestamp_raw.strip())
+        ver_int = int(clean_ver)
     except ValueError:
         return None
     current_ts = int(now_ts if now_ts is not None else time.time())
@@ -559,9 +572,13 @@ def verify_bff_request_signature(
         acting_user=clean_user,
         acting_role=clean_role,
         key_id=clean_key_id,
+        acting_ver=ver_int,
     )
-    if not hmac.compare_digest(signature.strip().lower(), expected_sig.lower()):
+    if not hmac.compare_digest(
+        signature.strip().lower().encode("utf-8"),
+        expected_sig.lower().encode("utf-8"),
+    ):
         return None
-    return clean_user, clean_role, clean_nonce, clean_key_id
+    return clean_user, clean_role, ver_int, clean_nonce, clean_key_id
 
 

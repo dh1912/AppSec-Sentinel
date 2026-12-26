@@ -36,7 +36,12 @@ from app.deps import (
     require_fim_or_admin_auth,
     require_viewer_auth,
 )
-from app.deps.auth import known_good_login_ips_fallback, require_enrollment_or_viewer_auth
+from app.deps.auth import (
+    known_good_login_ips_fallback,
+    require_enrollment_or_viewer_auth,
+    require_enrollment_setup_or_viewer_auth,
+    require_enrollment_verify_or_viewer_auth,
+)
 from app.engine.detector import DetectionEngine, HttpLogInput, invalidate_rules_cache
 from app.routers import auth as auth_router
 from app.tools.bootstrap_2fa import bootstrap_user_2fa
@@ -76,12 +81,20 @@ class _InMemoryUserDB:
         if isinstance(obj, UserAccountModel):
             self.users.pop(obj.username, None)
 
-    async def execute(self, _stmt):
+    async def execute(self, stmt):
         rows = list(self.users.values())
+        matched_user = None
+        clauses = getattr(stmt, "where_clauses", None) or []
+        for clause in clauses:
+            if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
+                matched_user = self.users.get(clause[1])
+                rows = [matched_user] if matched_user is not None else []
+                break
         scalars = MagicMock()
         scalars.all = lambda: rows
         res = MagicMock()
         res.scalars = lambda: scalars
+        res.scalar_one_or_none = lambda: (matched_user if clauses else (rows[0] if len(rows) == 1 else None))
         return res
 
     async def commit(self):
@@ -274,8 +287,8 @@ class GroupBAuthRegressions(unittest.TestCase):
                     )
                 self.assertEqual(rej.exception.status_code, 403)
 
-                # Enrollment token MUST work for /auth/2fa/setup and /auth/2fa/verify
-                enroll_claims = await require_enrollment_or_viewer_auth(
+                # Enrollment token MUST work once for /auth/2fa/setup, then its jti is revoked
+                enroll_claims = await require_enrollment_setup_or_viewer_auth(
                     request=_make_fake_request(path="/api/v1/auth/2fa/setup"),
                     authorization=f"Bearer {enroll_token}",
                     x_service_token=None,
@@ -285,6 +298,7 @@ class GroupBAuthRegressions(unittest.TestCase):
                     x_bff_signature=None,
                     x_acting_user=None,
                     x_acting_role=None,
+                    x_acting_ver=None,
                     db=db,
                 )
                 setup_res = await auth_router.setup_2fa(
@@ -294,18 +308,188 @@ class GroupBAuthRegressions(unittest.TestCase):
                     user=enroll_claims,
                 )
                 self.assertTrue(setup_res["ok"])
+                self.assertIn("verify_token", setup_res)
+                verify_token = setup_res["verify_token"]
+
+                # Reusing enrollment_token a second time MUST be rejected (401 revoked)
+                with self.assertRaises(HTTPException) as reuse_ctx:
+                    await require_enrollment_setup_or_viewer_auth(
+                        request=_make_fake_request(path="/api/v1/auth/2fa/setup"),
+                        authorization=f"Bearer {enroll_token}",
+                        x_service_token=None,
+                        x_bff_key_id=None,
+                        x_bff_timestamp=None,
+                        x_bff_nonce=None,
+                        x_bff_signature=None,
+                        x_acting_user=None,
+                        x_acting_role=None,
+                        x_acting_ver=None,
+                        db=db,
+                    )
+                self.assertEqual(reuse_ctx.exception.status_code, 401)
+
+                # verify_token MUST NOT work at /auth/2fa/setup (403)
+                with self.assertRaises(HTTPException) as verify_on_setup_ctx:
+                    await require_enrollment_setup_or_viewer_auth(
+                        request=_make_fake_request(path="/api/v1/auth/2fa/setup"),
+                        authorization=f"Bearer {verify_token}",
+                        x_service_token=None,
+                        x_bff_key_id=None,
+                        x_bff_timestamp=None,
+                        x_bff_nonce=None,
+                        x_bff_signature=None,
+                        x_acting_user=None,
+                        x_acting_role=None,
+                        x_acting_ver=None,
+                        db=db,
+                    )
+                self.assertEqual(verify_on_setup_ctx.exception.status_code, 403)
+
+                verify_claims = await require_enrollment_verify_or_viewer_auth(
+                    request=_make_fake_request(path="/api/v1/auth/2fa/verify"),
+                    authorization=f"Bearer {verify_token}",
+                    x_service_token=None,
+                    x_bff_key_id=None,
+                    x_bff_timestamp=None,
+                    x_bff_nonce=None,
+                    x_bff_signature=None,
+                    x_acting_user=None,
+                    x_acting_role=None,
+                    x_acting_ver=None,
+                    db=db,
+                )
                 code = _compute_totp_at(setup_res["secret"], int(time.time() // 30))
                 verify_res = await auth_router.verify_2fa(
                     body=TotpVerifyRequest(code=code),
                     request=_make_fake_request(path="/api/v1/auth/2fa/verify", client_ip="203.0.113.77"),
                     db=db,
-                    user=enroll_claims,
+                    user=verify_claims,
                 )
                 self.assertTrue(verify_res["totp_enabled"])
                 self.assertEqual(len(verify_res["recovery_codes"]), 8)
+                self.assertEqual(verify_res["token_version"], 2)
                 decoded = verify_bearer_token(verify_res["token"], settings.soc_token_secret)
                 self.assertIsNotNone(decoded)
                 self.assertNotEqual(decoded.get("scope"), "2fa_enroll")
+
+        asyncio.run(run())
+
+    def test_item2_2fa_rate_limit_lockout_and_admin_bootstrap_required(self):
+        salt, h = hash_password("AdminStrong!2026")
+        admin_user = UserAccountModel(
+            username="admin",
+            role="admin",
+            salt_b64=salt,
+            password_hash_b64=h,
+            totp_enabled=False,
+            token_version=1,
+        )
+        analyst = UserAccountModel(
+            username="analyst_rl",
+            role="analyst",
+            salt_b64=salt,
+            password_hash_b64=h,
+            totp_enabled=False,
+            token_version=1,
+        )
+        db = _InMemoryUserDB({"admin": admin_user, "analyst_rl": analyst})
+        redis_mock = _make_redis_mock()
+        # Simulate real Redis rate-limit counter and incr/lockout state
+        eval_counts: dict[str, int] = {}
+        incr_counts: dict[str, int] = {}
+
+        async def _eval_rl(_script, _nkeys, key, _now, _cutoff, limit_s, _member, _ttl):
+            c = eval_counts.get(key, 0)
+            if c >= int(limit_s):
+                return 0
+            eval_counts[key] = c + 1
+            return 1
+
+        async def _incr_rl(key):
+            incr_counts[key] = incr_counts.get(key, 0) + 1
+            return incr_counts[key]
+
+        redis_mock.eval = AsyncMock(side_effect=_eval_rl)
+        redis_mock.incr = AsyncMock(side_effect=_incr_rl)
+
+        async def run():
+            with (
+                patch.object(runtime, "redis_client", redis_mock),
+                patch.object(settings, "app_env", "production"),
+                patch.object(settings, "require_2fa", True),
+                patch.object(settings, "admin_2fa_bootstrap_required", True),
+                patch.object(settings, "soc_admin_password", "AdminStrong!2026"),
+                patch.object(settings, "totp_encryption_key", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="),
+                patch.object(settings, "auth_rate_limit_per_user_per_min", 2),
+                patch.object(settings, "account_lockout_threshold", 2),
+            ):
+                # 1. Admin without 2FA in production MUST get 403 bootstrap instruction (no enrollment_token)
+                with self.assertRaises(HTTPException) as adm_ctx:
+                    await auth_router.auth_login(
+                        SimpleNamespace(username="admin", password="AdminStrong!2026", totp_code=None),
+                        _make_fake_request(client_ip="203.0.113.80"),
+                        db=db,
+                    )
+                self.assertEqual(adm_ctx.exception.status_code, 403)
+                self.assertIn("bootstrap_2fa", str(adm_ctx.exception.detail))
+
+                with self.assertRaises(HTTPException) as soc_adm_ctx:
+                    await auth_router.auth_login(
+                        SimpleNamespace(username="soc-admin", password="AdminStrong!2026", totp_code=None),
+                        _make_fake_request(client_ip="203.0.113.80"),
+                        db=db,
+                    )
+                self.assertEqual(soc_adm_ctx.exception.status_code, 403)
+                self.assertIn("bootstrap_2fa", str(soc_adm_ctx.exception.detail))
+
+                # 2. Setup 2FA once, then exceed rate limit (limit=2) -> 429 + audit log
+                setup_user = {"sub": "analyst_rl", "role": "analyst"}
+                await auth_router.setup_2fa(
+                    body=TotpSetupRequest(),
+                    request=_make_fake_request(path="/api/v1/auth/2fa/setup", client_ip="203.0.113.81"),
+                    db=db,
+                    user=setup_user,
+                )
+                await auth_router.setup_2fa(
+                    body=TotpSetupRequest(),
+                    request=_make_fake_request(path="/api/v1/auth/2fa/setup", client_ip="203.0.113.81"),
+                    db=db,
+                    user=setup_user,
+                )
+                with self.assertRaises(HTTPException) as rl_ctx:
+                    await auth_router.setup_2fa(
+                        body=TotpSetupRequest(),
+                        request=_make_fake_request(path="/api/v1/auth/2fa/setup", client_ip="203.0.113.81"),
+                        db=db,
+                        user=setup_user,
+                    )
+                self.assertEqual(rl_ctx.exception.status_code, 429)
+                self.assertTrue(
+                    any(getattr(obj, "action", None) == "auth_2fa_setup_rate_limited" for obj in db.added)
+                )
+
+                # 3. Wrong TOTP verify attempts reach lockout threshold (2) -> next attempt gets 423 + audit log
+                eval_counts.clear()
+                for _ in range(2):
+                    with self.assertRaises(HTTPException) as bad_totp:
+                        await auth_router.verify_2fa(
+                            body=TotpVerifyRequest(code="000000"),
+                            request=_make_fake_request(path="/api/v1/auth/2fa/verify", client_ip="203.0.113.82"),
+                            db=db,
+                            user=setup_user,
+                        )
+                    self.assertEqual(bad_totp.exception.status_code, 401)
+                self.assertTrue(
+                    any(getattr(obj, "action", None) == "auth_2fa_verify_lockout" for obj in db.added)
+                )
+                with self.assertRaises(HTTPException) as lock_ctx:
+                    await auth_router.verify_2fa(
+                        body=TotpVerifyRequest(code="000000"),
+                        request=_make_fake_request(path="/api/v1/auth/2fa/verify", client_ip="203.0.113.82"),
+                        db=db,
+                        user=setup_user,
+                    )
+                self.assertEqual(lock_ctx.exception.status_code, 423)
 
         asyncio.run(run())
 

@@ -17,11 +17,14 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import pathlib
 import sys
 import time
 from datetime import datetime, timezone
 from typing import Any
+
+os.environ.setdefault("APP_ENV", "development")
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 BACKEND_ROOT = REPO_ROOT / "backend"

@@ -1,6 +1,7 @@
 import logging
 import hashlib
 import hmac
+import re
 import secrets
 import time
 from datetime import (
@@ -52,15 +53,19 @@ from app.deps import (
     UserPasswordResetRequest,
     UserRolePatchRequest,
     _audit_details,
+    _check_2fa_lockout,
     _check_account_lockout,
+    _clear_2fa_failures,
     _clear_known_good_login_ips,
     _clear_login_failures,
+    _enforce_2fa_rate_limit,
     _enforce_auth_rate_limit,
     _enforce_auth_username_rate_limit,
     _extract_bearer_token,
     _get_trusted_ip,
     _mark_known_good_login_ip,
     _prune_expiring_dict,
+    _record_2fa_failure,
     _record_login_failure,
     _record_username_login_failure,
     _reject_if_ip_blocked,
@@ -70,6 +75,8 @@ from app.deps import (
     _write_throttled_login_failure_audit,
     require_admin_auth,
     require_enrollment_or_viewer_auth,
+    require_enrollment_setup_or_viewer_auth,
+    require_enrollment_verify_or_viewer_auth,
     require_viewer_auth,
     ws_tickets_fallback,
 )
@@ -128,8 +135,8 @@ async def auth_setup(
         target="admin",
         ip_address=client_ip,
     )
-    token = create_bearer_token("admin", settings.soc_token_secret, role="admin")
-    return {"ok": True, "token": token, "role": "admin"}
+    token = create_bearer_token("admin", settings.soc_token_secret, role="admin", token_version=1)
+    return {"ok": True, "token": token, "role": "admin", "token_version": 1}
 
 
 @router.post("/api/v1/auth/login")
@@ -145,7 +152,8 @@ async def auth_login(
     await _enforce_auth_username_rate_limit(username, client_ip)
     await _check_account_lockout(username, client_ip)
 
-    user_row = await db.get(UserAccountModel, username)
+    user_stmt = select(UserAccountModel).where(UserAccountModel.username == username).with_for_update()
+    user_row = (await db.execute(user_stmt)).scalar_one_or_none()
     is_builtin_admin = username in ("admin", "soc-admin")
     role = user_row.role if user_row else ("admin" if is_builtin_admin else "unknown")
     valid = False
@@ -200,7 +208,7 @@ async def auth_login(
         except ValueError:
             plain_totp_secret = ""
 
-        if plain_totp_secret and len(totp_or_recovery) == 6 and totp_or_recovery.isdigit():
+        if plain_totp_secret and re.fullmatch(r"[0-9]{6}", totp_or_recovery):
             matched, matched_step = verify_totp_code_with_step(plain_totp_secret, totp_or_recovery)
             if matched and matched_step is not None and matched_step > int(getattr(user_row, "last_used_totp_step", 0) or 0):
                 user_row.last_used_totp_step = matched_step
@@ -225,6 +233,9 @@ async def auth_login(
                 ip_address=client_ip,
             )
             raise HTTPException(status_code=401, detail=UNIFORM_AUTH_ERROR)
+        # Commit consumed TOTP step / recovery code (and any rotated ciphertext) under the FOR UPDATE
+        # transaction before releasing the row lock or issuing a bearer token.
+        await db.commit()
     elif settings.require_2fa and settings.app_env.strip().lower() == "production":
         await _write_audit_log(
             db,
@@ -235,6 +246,11 @@ async def auth_login(
             ip_address=client_ip,
             outcome="denied",
         )
+        if is_builtin_admin and settings.admin_2fa_bootstrap_required:
+            raise HTTPException(
+                status_code=403,
+                detail="Tài khoản quản trị chưa kích hoạt 2FA. Vui lòng khởi tạo ngoại tuyến trên máy chủ bằng lệnh: python -m app.tools.bootstrap_2fa --user admin",
+            )
         tok_ver = int(getattr(user_row, "token_version", 1) or 1) if user_row else 1
         enrollment_token = create_bearer_token(
             username,
@@ -268,7 +284,7 @@ async def auth_login(
     )
     tok_ver = int(getattr(user_row, "token_version", 1) or 1) if user_row else 1
     token = create_bearer_token(username, settings.soc_token_secret, role=role, token_version=tok_ver)
-    return {"ok": True, "token": token, "username": username, "role": role}
+    return {"ok": True, "token": token, "username": username, "role": role, "token_version": tok_ver}
 
 
 @router.post("/api/v1/auth/logout")
@@ -301,12 +317,18 @@ async def setup_2fa(
     body: TotpSetupRequest | None = Body(default=None),
     request: Request = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_enrollment_or_viewer_auth),
+    user: dict = Depends(require_enrollment_setup_or_viewer_auth),
 ):
     username = str(user.get("sub", "")).strip()
     role = str(user.get("role", "admin"))
     if not username or username in _INTERNAL_SERVICE_IDENTITIES:
         raise HTTPException(status_code=400, detail="Định danh nội bộ không hỗ trợ thiết lập TOTP.")
+    client_ip = _safe_client_ip(request)
+    if client_ip:
+        await _reject_if_ip_blocked(client_ip)
+    await _check_2fa_lockout(username, client_ip)
+    await _enforce_2fa_rate_limit(username, client_ip, db=db, action="auth_2fa_setup", user_role=role)
+
     row = await db.get(UserAccountModel, username)
     if row is not None and row.totp_enabled:
         clean_body = body if isinstance(body, TotpSetupRequest) else None
@@ -323,6 +345,7 @@ async def setup_2fa(
             active_plain = ""
         matched, matched_step = verify_totp_code_with_step(active_plain, current_code)
         if not matched or matched_step is None or matched_step <= int(getattr(row, "last_used_totp_step", 0) or 0):
+            await _record_2fa_failure(username, client_ip, db=db, action="auth_2fa_setup", user_role=role)
             raise HTTPException(
                 status_code=401,
                 detail="Tài khoản đã bật 2FA; cần cung cấp mã TOTP hiện tại hợp lệ để thiết lập lại.",
@@ -347,21 +370,39 @@ async def setup_2fa(
         # Giữ nguyên totp_secret và totp_enabled hiện tại cho đến khi xác minh xong bí mật mới
         row.pending_totp_secret = encrypted_pending
         row.updated_at = datetime.now(timezone.utc)
+
+    verify_token: str | None = None
+    if user.get("scope") == "2fa_enroll":
+        if user.get("jti"):
+            await _revoke_token_jti(str(user["jti"]), float(user.get("exp", time.time() + 600)))
+        tok_ver = int(getattr(row, "token_version", 1) or 1)
+        verify_token = create_bearer_token(
+            username,
+            settings.soc_token_secret,
+            ttl_seconds=600,
+            role=role,
+            token_version=tok_ver,
+            scope="2fa_verify",
+        )
+
     await _write_audit_log(
         db,
         actor=username,
         actor_role=role,
         action="auth_2fa_setup",
         target=username,
-        ip_address=_safe_client_ip(request),
+        ip_address=client_ip,
         details=_audit_details(user),
     )
-    return {
+    response_body: dict = {
         "ok": True,
         "secret": secret,
         "otpauth_uri": build_totp_uri(secret, username),
         "totp_enabled": bool(row.totp_enabled),
     }
+    if verify_token:
+        response_body["verify_token"] = verify_token
+    return response_body
 
 
 @router.post("/api/v1/auth/2fa/verify")
@@ -369,12 +410,18 @@ async def verify_2fa(
     body: TotpVerifyRequest,
     request: Request = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
-    user: dict = Depends(require_enrollment_or_viewer_auth),
+    user: dict = Depends(require_enrollment_verify_or_viewer_auth),
 ):
     username = str(user.get("sub", "")).strip()
     role = str(user.get("role", "admin"))
     if not username or username in _INTERNAL_SERVICE_IDENTITIES:
         raise HTTPException(status_code=400, detail="Định danh nội bộ không hỗ trợ xác minh TOTP.")
+    client_ip = _safe_client_ip(request)
+    if client_ip:
+        await _reject_if_ip_blocked(client_ip)
+    await _check_2fa_lockout(username, client_ip)
+    await _enforce_2fa_rate_limit(username, client_ip, db=db, action="auth_2fa_verify", user_role=role)
+
     row = await db.get(UserAccountModel, username)
     target_encrypted = (getattr(row, "pending_totp_secret", None) or getattr(row, "totp_secret", None)) if row else None
     if not row or not target_encrypted:
@@ -390,7 +437,11 @@ async def verify_2fa(
 
     matched, matched_step = verify_totp_code_with_step(plain_secret, body.code)
     if not matched or matched_step is None or matched_step <= int(getattr(row, "last_used_totp_step", 0) or 0):
+        await _record_2fa_failure(username, client_ip, db=db, action="auth_2fa_verify", user_role=role)
         raise HTTPException(status_code=401, detail="Mã TOTP không khớp, đã được sử dụng hoặc đã hết hạn.")
+
+    if user.get("scope") in ("2fa_enroll", "2fa_verify") and user.get("jti"):
+        await _revoke_token_jti(str(user["jti"]), float(user.get("exp", time.time() + 600)))
 
     recovery_codes, recovery_hashes_json = generate_recovery_codes(8)
     row.totp_secret = encrypt_totp_secret(plain_secret, settings.totp_encryption_key)
@@ -400,6 +451,7 @@ async def verify_2fa(
     row.recovery_codes_json = recovery_hashes_json
     row.token_version = int(getattr(row, "token_version", 1) or 1) + 1
     row.updated_at = datetime.now(timezone.utc)
+    await _clear_2fa_failures(username, client_ip)
     await _clear_known_good_login_ips(username)
     await _write_audit_log(
         db,
@@ -407,7 +459,7 @@ async def verify_2fa(
         actor_role=role,
         action="auth_2fa_verified",
         target=username,
-        ip_address=_safe_client_ip(request),
+        ip_address=client_ip,
         details=_audit_details(user),
     )
     full_token = create_bearer_token(
@@ -423,6 +475,7 @@ async def verify_2fa(
         "token": full_token,
         "username": username,
         "role": role,
+        "token_version": int(row.token_version),
     }
 
 

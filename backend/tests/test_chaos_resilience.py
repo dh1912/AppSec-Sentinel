@@ -53,7 +53,7 @@ class _FlakyRedis:
         return self.kv.pop(key, None)
 
 
-def _sign_bff_headers(method: str, path: str, query: str, body: bytes, user: str, role: str, nonce: str) -> dict[str, str]:
+def _sign_bff_headers(method: str, path: str, query: str, body: bytes, user: str, role: str, nonce: str, ver: int = 1) -> dict[str, str]:
     ts = int(time.time())
     body_sha = hashlib.sha256(body).hexdigest()
     key_id = settings.bff_key_id
@@ -68,6 +68,7 @@ def _sign_bff_headers(method: str, path: str, query: str, body: bytes, user: str
         acting_user=user,
         acting_role=role,
         key_id=key_id,
+        acting_ver=ver,
     )
     return {
         "key_id": key_id,
@@ -76,8 +77,17 @@ def _sign_bff_headers(method: str, path: str, query: str, body: bytes, user: str
         "signature": sig,
         "user": user,
         "role": role,
+        "ver": str(ver),
         "body_sha": body_sha,
     }
+
+
+class _FakeChaosDB:
+    def __init__(self, users: dict):
+        self.users = users
+
+    async def get(self, _model, key):
+        return self.users.get(key)
 
 
 class ChaosResilienceTests(BaseSecurityTestCase):
@@ -87,6 +97,7 @@ class ChaosResilienceTests(BaseSecurityTestCase):
         old_bff_token = settings.bff_service_token
         settings.bff_service_token = "chaos_bff_service_token_at_least_32_characters_long"
         app_runtime.redis_client = flaky
+        fake_db = _FakeChaosDB({"alice": types.SimpleNamespace(username="alice", role="viewer", token_version=1)})
         try:
             body = b""
             method = "GET"
@@ -111,7 +122,9 @@ class ChaosResilienceTests(BaseSecurityTestCase):
                     x_bff_signature=h1["signature"],
                     x_acting_user=h1["user"],
                     x_acting_role=h1["role"],
+                    x_acting_ver=h1["ver"],
                     allowed_roles=("viewer", "analyst", "admin"),
+                    db=fake_db,
                 )
             self.assertEqual(ctx.exception.status_code, 503)
 
@@ -130,7 +143,9 @@ class ChaosResilienceTests(BaseSecurityTestCase):
                 x_bff_signature=h2["signature"],
                 x_acting_user=h2["user"],
                 x_acting_role=h2["role"],
+                x_acting_ver=h2["ver"],
                 allowed_roles=("viewer", "analyst", "admin"),
+                db=fake_db,
             )
             self.assertEqual(claims["sub"], "alice")
             with self.assertRaises(HTTPException) as replay_ctx:
@@ -146,7 +161,9 @@ class ChaosResilienceTests(BaseSecurityTestCase):
                     x_bff_signature=h2["signature"],
                     x_acting_user=h2["user"],
                     x_acting_role=h2["role"],
+                    x_acting_ver=h2["ver"],
                     allowed_roles=("viewer", "analyst", "admin"),
+                    db=fake_db,
                 )
             self.assertEqual(replay_ctx.exception.status_code, 401)
         finally:
@@ -233,3 +250,59 @@ class ChaosResilienceTests(BaseSecurityTestCase):
             )
             self.assertEqual(calls["count"], 2)
             self.assertEqual(calls["committed"], 1)
+
+    async def test_item9_ttl_reaper_loop_fail_closed_on_redis_error(self) -> None:
+        """Item 9: When fail_closed_on_redis_error=True, RedisError skips reap cycle instead of assuming leader."""
+        import app.main as app_main
+
+        flaky = _FlakyRedis()
+        old_redis = app_runtime.redis_client
+        old_fail_closed = settings.fail_closed_on_redis_error
+        app_runtime.redis_client = flaky
+
+        reap_mock = AsyncMock(return_value=0)
+        retention_mock = AsyncMock(return_value=0)
+
+        class _DummySessionCtx:
+            async def __aenter__(self):
+                return MagicMock()
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        class _DummyEnforcer:
+            def __init__(self, _r):
+                pass
+
+            reap_expired_blocks = reap_mock
+
+        try:
+            with (
+                patch.object(app_main, "AsyncSessionLocal", _DummySessionCtx),
+                patch.object(app_main, "FirewallEnforcer", _DummyEnforcer),
+                patch.object(app_main, "enforce_db_retention", retention_mock),
+            ):
+                # 1. Production fail-closed: Redis down -> skip reap + log warning
+                flaky.down = True
+                settings.fail_closed_on_redis_error = True
+                with self.assertLogs("appsec.api", level="WARNING") as log_cm:
+                    await app_main.ttl_reaper_loop(max_cycles=1, sleep_seconds=0.0)
+                self.assertEqual(reap_mock.await_count, 0)
+                self.assertEqual(retention_mock.await_count, 0)
+                self.assertTrue(any("fail-closed" in msg for msg in log_cm.output))
+
+                # 2. Dev fail-open: Redis down -> local fallback runs reap
+                settings.fail_closed_on_redis_error = False
+                await app_main.ttl_reaper_loop(max_cycles=1, sleep_seconds=0.0)
+                self.assertEqual(reap_mock.await_count, 1)
+                self.assertEqual(retention_mock.await_count, 1)
+
+                # 3. Production recovery: Redis up -> leader lock acquired, reaped, and released
+                flaky.down = False
+                settings.fail_closed_on_redis_error = True
+                await app_main.ttl_reaper_loop(max_cycles=1, sleep_seconds=0.0)
+                self.assertEqual(reap_mock.await_count, 2)
+                self.assertNotIn(app_main.REAPER_LEADER_KEY, flaky.kv)
+        finally:
+            app_runtime.redis_client = old_redis
+            settings.fail_closed_on_redis_error = old_fail_closed

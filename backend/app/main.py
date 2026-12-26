@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -181,11 +182,11 @@ async def redis_alert_broadcaster() -> None:
                 await close_fn()
 
 
-async def ttl_reaper_loop() -> None:
+async def ttl_reaper_loop(*, max_cycles: int | None = None, sleep_seconds: float = 5.0) -> None:
     worker_id = f"{os.getpid()}:{uuid.uuid4().hex[:8]}"
     tick = 0
-    while True:
-        is_leader = True
+    while max_cycles is None or tick < max_cycles:
+        is_leader = False
         acquired_lock = False
         try:
             try:
@@ -198,9 +199,20 @@ async def ttl_reaper_loop() -> None:
                     )
                 )
                 acquired_lock = is_leader
-            except redis.RedisError:
-                is_leader = True
+            except redis.RedisError as exc:
                 acquired_lock = False
+                if settings.fail_closed_on_redis_error:
+                    is_leader = False
+                    logger.warning(
+                        "Redis không khả dụng cho TTL reaper leader lock (%s); bỏ qua chu kỳ reap (fail-closed).",
+                        exc,
+                    )
+                else:
+                    is_leader = True
+                    logger.warning(
+                        "Redis không khả dụng cho TTL reaper leader lock (%s); fallback reap cục bộ (chế độ dev).",
+                        exc,
+                    )
 
             if is_leader:
                 async with AsyncSessionLocal() as db:
@@ -208,6 +220,8 @@ async def ttl_reaper_loop() -> None:
                     await enforcer.reap_expired_blocks(db)
                     if tick % 12 == 0:
                         await enforce_db_retention(db)
+        except asyncio.CancelledError:
+            raise
         except Exception:
             # Intentional: background TTL reaper loop must stay alive across transient DB/Redis errors.
             logger.exception("Lỗi trong vòng lặp thu hồi TTL và dọn dẹp dữ liệu:")
@@ -216,7 +230,9 @@ async def ttl_reaper_loop() -> None:
                 with contextlib.suppress(Exception):
                     await runtime.redis_client.eval(_REAPER_RELEASE_LUA, 1, REAPER_LEADER_KEY, worker_id)
         tick += 1
-        await asyncio.sleep(5)
+        if max_cycles is not None and tick >= max_cycles:
+            break
+        await asyncio.sleep(sleep_seconds)
 
 
 @asynccontextmanager
@@ -343,6 +359,7 @@ app.add_middleware(
         "Authorization",
         "Content-Type",
         "X-FIM-Token",
+        "X-Metrics-Token",
         "X-Request-ID",
         "X-BFF-Key-Id",
         "X-BFF-Timestamp",
@@ -350,6 +367,7 @@ app.add_middleware(
         "X-BFF-Signature",
         "X-Acting-User",
         "X-Acting-Role",
+        "X-Acting-Ver",
     ],
     expose_headers=["X-Request-ID"],
 )
@@ -374,11 +392,22 @@ async def _require_internal_or_viewer(
     request: Request = None,  # type: ignore[assignment]
     authorization: str | None = Header(default=None),
     x_bff_signature: str | None = Header(default=None),
+    x_metrics_token: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> None:
-    peer_ip = request.client.host if request is not None and request.client else ""
-    has_xff = bool(request is not None and (request.headers.get("x-forwarded-for") or request.headers.get("x-real-ip")))
-    if not has_xff and _is_internal_peer_ip(peer_ip):
+    expected_metrics = (settings.metrics_token or "").strip()
+    provided_metrics = x_metrics_token
+    if provided_metrics is None and request is not None:
+        provided_metrics = request.headers.get("x-metrics-token")
+    if (
+        expected_metrics
+        and isinstance(provided_metrics, str)
+        and provided_metrics.strip()
+        and hmac.compare_digest(
+            provided_metrics.strip().encode("utf-8"),
+            expected_metrics.encode("utf-8"),
+        )
+    ):
         return
     if (isinstance(authorization, str) and authorization.strip()) or (
         isinstance(x_bff_signature, str) and x_bff_signature.strip()
@@ -393,10 +422,14 @@ async def _require_internal_or_viewer(
             x_bff_signature=x_bff_signature,
             x_acting_user=request.headers.get("x-acting-user") if request is not None else None,
             x_acting_role=request.headers.get("x-acting-role") if request is not None else None,
+            x_acting_ver=request.headers.get("x-acting-ver") if request is not None else None,
             db=db,
         )
         return
-    raise HTTPException(status_code=403, detail="Chỉ cho phép truy cập nội bộ hoặc tài khoản đã xác thực.")
+    raise HTTPException(
+        status_code=403,
+        detail="Chỉ cho phép truy cập với chữ ký BFF (viewer+), Bearer token hợp lệ hoặc header X-Metrics-Token.",
+    )
 
 
 @app.get("/api/v1/health")

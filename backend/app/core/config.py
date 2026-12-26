@@ -132,7 +132,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     app_name: str = "AppSec Sentinel"
-    app_env: str = "development"
+    app_env: str = "production"
     database_url: str = "postgresql+asyncpg://sentinel:sentinel_dev_password@localhost:5432/sentinel"
     redis_url: str = "redis://localhost:6379/0"
     nginx_blocklist_path: str = "/etc/nginx/blocklist/blocked_ips.conf"
@@ -149,6 +149,7 @@ class Settings(BaseSettings):
     soc_token_secret_previous: str = ""
     soc_token_key_id: str = "current"
     fim_agent_token: str = Field(default="", validate_default=True)
+    metrics_token: str = ""
     bff_service_token: str = ""
     bff_service_token_previous: str = ""
     bff_key_id: str = "current"
@@ -169,6 +170,7 @@ class Settings(BaseSettings):
     log_format: str = "text"
     vuln_scan_timeout_seconds: int = 120
     require_2fa: bool | None = None
+    admin_2fa_bootstrap_required: bool | None = None
     fail_closed_on_redis_error: bool | None = None
     block_deeply_nested_json: bool = True
     fail_closed_on_waf_error: bool = False
@@ -197,6 +199,8 @@ class Settings(BaseSettings):
         is_prod = self.app_env.strip().lower() == "production"
         if self.require_2fa is None:
             object.__setattr__(self, "require_2fa", is_prod)
+        if self.admin_2fa_bootstrap_required is None:
+            object.__setattr__(self, "admin_2fa_bootstrap_required", is_prod)
         if self.fail_closed_on_redis_error is None:
             object.__setattr__(self, "fail_closed_on_redis_error", is_prod)
         cleaned_ml_mode = (self.ml_mode or "detect_only").strip().lower()
@@ -240,7 +244,7 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_soc_token_secret(cls, value: str, info: ValidationInfo) -> str:
         cleaned = (value or "").strip()
-        app_env = str((info.data or {}).get("app_env", "development")).strip().lower()
+        app_env = str((info.data or {}).get("app_env", "production")).strip().lower()
         if not cleaned:
             if app_env == "production":
                 raise ValueError("SOC_TOKEN_SECRET bắt buộc phải cấu hình trong môi trường production.")
@@ -253,7 +257,7 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_fim_agent_token(cls, value: str, info: ValidationInfo) -> str:
         cleaned = (value or "").strip()
-        app_env = str((info.data or {}).get("app_env", "development")).strip().lower()
+        app_env = str((info.data or {}).get("app_env", "production")).strip().lower()
         if not cleaned:
             if app_env == "production":
                 raise ValueError("FIM_AGENT_TOKEN bắt buộc phải cấu hình trong môi trường production.")
@@ -266,7 +270,7 @@ class Settings(BaseSettings):
     @classmethod
     def _validate_totp_encryption_key(cls, value: str, info: ValidationInfo) -> str:
         cleaned = (value or "").strip()
-        app_env = str((info.data or {}).get("app_env", "development")).strip().lower()
+        app_env = str((info.data or {}).get("app_env", "production")).strip().lower()
         if not cleaned:
             if app_env == "production":
                 raise ValueError("TOTP_ENCRYPTION_KEY bắt buộc phải cấu hình (Fernet key 32 bytes base64) trong môi trường production.")
@@ -310,11 +314,21 @@ class Settings(BaseSettings):
                 raise RuntimeError(
                     "Production startup aborted: FIM_AGENT_TOKEN must be explicitly configured (>= 16 characters)."
                 )
-            if self.bff_service_token.strip() and (
-                self.bff_service_token.strip() in INSECURE_PLACEHOLDERS or len(self.bff_service_token.strip()) < 16
+            if (
+                not self.metrics_token.strip()
+                or self.metrics_token.strip() in INSECURE_PLACEHOLDERS
+                or len(self.metrics_token.strip()) < 16
             ):
                 raise RuntimeError(
-                    "Production startup aborted: BFF_SERVICE_TOKEN must be >= 16 characters and non-default when configured."
+                    "Production startup aborted: METRICS_TOKEN must be explicitly configured (>= 16 characters, non-default)."
+                )
+            if (
+                not self.bff_service_token.strip()
+                or self.bff_service_token.strip() in INSECURE_PLACEHOLDERS
+                or len(self.bff_service_token.strip()) < 16
+            ):
+                raise RuntimeError(
+                    "Production startup aborted: BFF_SERVICE_TOKEN must be explicitly configured (>= 16 characters, non-default)."
                 )
             if self.bff_service_token_previous.strip() and (
                 self.bff_service_token_previous.strip() in INSECURE_PLACEHOLDERS
