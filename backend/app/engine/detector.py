@@ -232,7 +232,7 @@ XSS_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ("<script> tag", re.compile(r"<\s*script\b[^<>]{0,512}>", re.IGNORECASE), 6),
     (
         "HTML Tag Event Handler",
-        re.compile(r"<[^<>]{1,512}\son[a-z]{4,20}\s*=", re.IGNORECASE),
+        re.compile(r"<\s*[a-z][^<>]{0,511}[\s/\"']on[a-z]{3,32}\s*=", re.IGNORECASE),
         6,
     ),
     (
@@ -342,7 +342,10 @@ _COMMAND_PARAM_KV_RE = re.compile(
 PATH_TRAVERSAL_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Multi-Segment Traversal (../../)",
-        re.compile(r"(?:\.{2,}[/\\]+){2,}|(?:(?:%[/\\]|[/\\]+)\.{2,}){2,}", re.IGNORECASE),
+        re.compile(
+            r"(?:\.{2,}(?:;[^/?&\s\\]{0,32})?[/\\]+){2,}|(?:(?:%[/\\]|[/\\]+)\.{2,}(?:;[^/?&\s\\]{0,32})?){2,}",
+            re.IGNORECASE,
+        ),
         5,
     ),
     (
@@ -358,7 +361,7 @@ PATH_TRAVERSAL_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     ),
     (
         "Single Directory Traversal (../)",
-        re.compile(r"(?:^|[/?&=\\ \t'\"])(?:\.\./|\.\.\\)"),
+        re.compile(r"(?:^|[/?&=\\ \t'\"])\.\.(?:;[^/?&\s\\]{0,32})?[/\\]"),
         2,
     ),
 ]
@@ -366,7 +369,10 @@ PATH_TRAVERSAL_SCORED_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
 SSRF_STRONG_PATTERNS: list[tuple[str, re.Pattern[str], int]] = [
     (
         "Cloud Metadata SSRF (169.254.169.254)",
-        re.compile(r"https?://(?:169\.254\.169\.254|metadata\.google\.internal)\b", re.IGNORECASE),
+        re.compile(
+            r"https?://(?:169\.254\.169\.254|metadata\.google\.internal)\.?(?=$|[:/?#\s\"'<>\\])",
+            re.IGNORECASE,
+        ),
         6,
     ),
 ]
@@ -453,16 +459,18 @@ def _flatten_json_values(
     obj: object,
     max_nodes: int = MAX_JSON_NODES,
     max_total_chars: int = MAX_JSON_TOTAL_TEXT,
-) -> list[tuple[str, str]]:
+) -> tuple[list[tuple[str, str]], bool]:
     """Làm phẳng JSON bằng stack lặp tường minh (không đệ quy), giới hạn số nút và tổng độ dài."""
     items: list[tuple[str, str]] = []
     stack: list[tuple[str, object]] = [("", obj)]
     seen_nodes = 0
     total_chars = 0
+    truncated = False
     while stack:
         prefix, current = stack.pop()
         seen_nodes += 1
         if seen_nodes > max_nodes or total_chars > max_total_chars:
+            truncated = True
             break
         if isinstance(current, dict):
             for k, v in reversed(list(current.items())):
@@ -470,20 +478,32 @@ def _flatten_json_values(
                 if key_str:
                     total_chars += len(key_str)
                     if total_chars > max_total_chars:
+                        truncated = True
                         break
                     items.append((key_str, ""))
                 stack.append((key_str, v))
+            if truncated:
+                break
         elif isinstance(current, list):
             for v in reversed(current):
                 stack.append((prefix, v))
         elif isinstance(current, str):
             total_chars += len(current)
+            if total_chars > max_total_chars:
+                truncated = True
+                remaining = max(0, max_total_chars - (total_chars - len(current)))
+                if remaining > 0:
+                    items.append((prefix, current[:remaining]))
+                break
             items.append((prefix, current))
         elif isinstance(current, (int, float, bool)):
             val_str = str(current)
             total_chars += len(val_str)
+            if total_chars > max_total_chars:
+                truncated = True
+                break
             items.append((prefix, val_str))
-    return items
+    return items, truncated
 
 
 def _parse_int_ip_part(part: str) -> int | None:
@@ -505,7 +525,7 @@ def _parse_int_ip_part(part: str) -> int | None:
 
 def _parse_obfuscated_ip(host: str) -> tuple[ipaddress.IPv4Address | ipaddress.IPv6Address | None, bool]:
     """Chuẩn hóa hostname IP (thập phân 2130706433, hex 0x7f000001, bát phân 017700000001, rút gọn 127.1, IPv6-mapped)."""
-    clean = host.strip().strip("[]").lower()
+    clean = host.strip().strip("[]").lower().rstrip(".")
     if not clean:
         return None, False
 
@@ -637,7 +657,7 @@ class DetectionEngine:
         raw_text: str,
         *,
         plus_as_space: bool = False,
-    ) -> tuple[str, list[tuple[str, str]], bool]:
+    ) -> tuple[str, list[tuple[str, str]], bool, bool]:
         """Giải mã URL, kiểm tra độ sâu JSON trước khi parse, làm phẳng không đệ quy và chuẩn hóa Unicode/HTML."""
         url_decoded = cls._url_decode_bounded(raw_text or "", plus_as_space=plus_as_space)
         if "\x00" in url_decoded:
@@ -645,6 +665,7 @@ class DetectionEngine:
         kv_pairs: list[tuple[str, str]] = []
         working_text = url_decoded
         deeply_nested = False
+        json_nodes_exceeded = False
 
         stripped = url_decoded.strip()
         if stripped.startswith("{") or stripped.startswith("["):
@@ -654,9 +675,18 @@ class DetectionEngine:
             else:
                 try:
                     parsed = json.loads(stripped)
-                    kv_pairs = _flatten_json_values(parsed)
+                    kv_pairs, truncated = _flatten_json_values(parsed)
                     if kv_pairs:
                         working_text = " ".join(f"{k}={v}" if k else v for k, v in kv_pairs)
+                    if truncated:
+                        # Khi vượt ngưỡng nút hoặc tổng ký tự JSON, vẫn quét phần đuôi (giới hạn an toàn)
+                        # để chặn tấn công độn padding ở đầu mảng/object và giấu payload ở cuối.
+                        tail_limit = MAX_JSON_TOTAL_TEXT // 2
+                        tail_raw = url_decoded[-tail_limit:]
+                        tail_decoded = _decode_unicode_and_hex_escapes(tail_raw).replace("\\/", "/")
+                        working_text = f"{working_text} {tail_decoded}" if working_text else tail_decoded
+                        if len(kv_pairs) >= MAX_JSON_NODES - 1 or len(stripped) <= MAX_JSON_TOTAL_TEXT:
+                            json_nodes_exceeded = True
                 except (ValueError, TypeError, RecursionError, MemoryError) as exc:
                     if isinstance(exc, (RecursionError, MemoryError)):
                         deeply_nested = True
@@ -674,16 +704,16 @@ class DetectionEngine:
             working_text = _collapse_log4j_lookups(working_text)
         if "j" in working_text.lower() and ":" in working_text:
             working_text = _JS_CONTROL_WS_RE.sub("javascript:", working_text)
-        return working_text, kv_pairs, deeply_nested
+        return working_text, kv_pairs, deeply_nested, json_nodes_exceeded
 
     @classmethod
     def extract_structured_and_text(cls, raw_text: str) -> tuple[str, list[tuple[str, str]]]:
-        working_text, kv_pairs, _ = cls.extract_structured_and_text_with_meta(raw_text, plus_as_space=True)
+        working_text, kv_pairs, _, _ = cls.extract_structured_and_text_with_meta(raw_text, plus_as_space=True)
         return working_text, kv_pairs
 
     @classmethod
     def normalize_payload(cls, raw_text: str) -> str:
-        normalized, _, _ = cls.extract_structured_and_text_with_meta(raw_text)
+        normalized, _, _, _ = cls.extract_structured_and_text_with_meta(raw_text)
         return normalized
 
     @staticmethod
@@ -732,7 +762,7 @@ class DetectionEngine:
         for match in _ANY_SCHEME_URL_RE.finditer(normalized_text):
             scheme = match.group(1).lower()
             userinfo = match.group(2)
-            host = (match.group(3) or "").strip("[]").lower()
+            host = (match.group(3) or "").strip("[]").lower().rstrip(".")
             if not host:
                 continue
             if scheme in DANGEROUS_SSRF_SCHEMES and (
@@ -746,6 +776,8 @@ class DetectionEngine:
                 ip_obj, was_obfuscated = _parse_obfuscated_ip(host)
                 if _is_rebinding_internal_host(host):
                     return True, f"DNS Rebinding Internal SSRF ({host})", max(6, threshold)
+                if host == "metadata.google.internal" or (userinfo is not None and host == "localhost"):
+                    return True, f"Internal Host SSRF ({host})", max(6, threshold)
                 if ip_obj is not None and _is_internal_ip_obj(ip_obj):
                     if was_obfuscated or userinfo is not None:
                         return True, f"Obfuscated Internal IP SSRF ({host})", max(6, threshold)
@@ -759,7 +791,7 @@ class DetectionEngine:
             is_url_param = key.lower() in SSRF_URL_PARAM_NAMES
             for match in _ANY_SCHEME_URL_RE.finditer(stripped_val):
                 scheme = match.group(1).lower()
-                host = (match.group(3) or "").strip("[]").lower()
+                host = (match.group(3) or "").strip("[]").lower().rstrip(".")
                 rest_path = match.group(4) or ""
                 is_standalone_url = match.start() == 0 and match.end() == len(stripped_val)
                 if scheme in DANGEROUS_SSRF_SCHEMES:
@@ -790,7 +822,7 @@ class DetectionEngine:
                 if not url_match:
                     continue
                 scheme = url_match.group(1).lower()
-                host = (url_match.group(3) or "").strip("[]").lower()
+                host = (url_match.group(3) or "").strip("[]").lower().rstrip(".")
                 if scheme in DANGEROUS_SSRF_SCHEMES:
                     if scheme == "file" and not host and not (url_match.group(4) or "").strip("/"):
                         continue
@@ -926,32 +958,34 @@ class DetectionEngine:
             ml_score=rounded_ml_score,
         )
 
-    def _build_scan_materials(self, event: HttpLogInput) -> tuple[str, list[tuple[str, str]], str, bool]:
-        endpoint_norm, ep_kv, ep_deep = self.extract_structured_and_text_with_meta(
+    def _build_scan_materials(self, event: HttpLogInput) -> tuple[str, list[tuple[str, str]], str, bool, bool]:
+        endpoint_norm, ep_kv, ep_deep, ep_nodes_exceeded = self.extract_structured_and_text_with_meta(
             event.endpoint or "", plus_as_space=False
         )
-        payload_norm, pl_kv, pl_deep = self.extract_structured_and_text_with_meta(
+        payload_norm, pl_kv, pl_deep, pl_nodes_exceeded = self.extract_structured_and_text_with_meta(
             event.payload or "", plus_as_space=False
         )
 
         # Dual variant for form-encoded '+' in query strings / payloads (keeps raw '+' intact in primary pass)
         extra_parts: list[str] = []
         if "+" in (event.endpoint or ""):
-            ep_plus, ep_plus_kv, ep_plus_deep = self.extract_structured_and_text_with_meta(
+            ep_plus, ep_plus_kv, ep_plus_deep, ep_plus_nodes = self.extract_structured_and_text_with_meta(
                 event.endpoint or "", plus_as_space=True
             )
             if ep_plus != endpoint_norm:
                 extra_parts.append(ep_plus)
                 ep_kv.extend(ep_plus_kv)
             ep_deep = ep_deep or ep_plus_deep
+            ep_nodes_exceeded = ep_nodes_exceeded or ep_plus_nodes
         if "+" in (event.payload or "") and not (event.payload or "").lstrip().startswith(("{", "[")):
-            pl_plus, pl_plus_kv, pl_plus_deep = self.extract_structured_and_text_with_meta(
+            pl_plus, pl_plus_kv, pl_plus_deep, pl_plus_nodes = self.extract_structured_and_text_with_meta(
                 event.payload or "", plus_as_space=True
             )
             if pl_plus != payload_norm:
                 extra_parts.append(pl_plus)
                 pl_kv.extend(pl_plus_kv)
             pl_deep = pl_deep or pl_plus_deep
+            pl_nodes_exceeded = pl_nodes_exceeded or pl_plus_nodes
 
         header_parts: list[str] = []
         if event.headers:
@@ -966,14 +1000,20 @@ class DetectionEngine:
 
         combined_parts = [p for p in (endpoint_norm, payload_norm, *extra_parts, *header_parts) if p]
         combined_text = " ".join(combined_parts)
-        return combined_text, ep_kv + pl_kv, endpoint_norm, bool(ep_deep or pl_deep)
+        return (
+            combined_text,
+            ep_kv + pl_kv,
+            endpoint_norm,
+            bool(ep_deep or pl_deep),
+            bool(ep_nodes_exceeded or pl_nodes_exceeded),
+        )
 
     def _match_signatures_sync(
         self,
         rules: dict[str, DetectionRuleModel],
         event: HttpLogInput,
     ) -> tuple[DetectionRuleModel | None, str, int]:
-        normalized, kv_pairs, endpoint_norm, deeply_nested = self._build_scan_materials(event)
+        normalized, kv_pairs, endpoint_norm, deeply_nested, json_nodes_exceeded = self._build_scan_materials(event)
         if deeply_nested and settings.block_deeply_nested_json:
             fallback_rule = (
                 rules.get("RULE-MALFORMED-01")
@@ -990,19 +1030,26 @@ class DetectionEngine:
             comment_collapsed = self.strip_inline_sql_comments(normalized)
             comment_spaced = self.space_inline_sql_comments(normalized)
             sqli_targets: tuple[str, ...] = (normalized, comment_collapsed, comment_spaced)
+            xss_targets: tuple[str, ...] = (normalized, comment_collapsed)
+            collapsed_lower = comment_collapsed.lower()
+            sqli_check_lower = f"{lower_norm}\n{collapsed_lower}\n{comment_spaced.lower()}"
+            xss_check_lower = f"{lower_norm}\n{collapsed_lower}"
         else:
             sqli_targets = (normalized,)
+            xss_targets = (normalized,)
+            sqli_check_lower = lower_norm
+            xss_check_lower = lower_norm
 
         def _pattern_relevant(label: str) -> bool:
             if label in ("UNION SELECT", "Weak UNION SELECT"):
-                return "union" in lower_norm and "select" in lower_norm
+                return "union" in sqli_check_lower and "select" in sqli_check_lower
             if label == "SQL ORDER BY Comment Probe":
-                return "order" in lower_norm and "by" in lower_norm and ("--" in normalized or "#" in normalized)
+                return "order" in sqli_check_lower and "by" in sqli_check_lower and ("--" in sqli_check_lower or "#" in sqli_check_lower)
             if label == "Boolean / Arithmetic Tautology":
-                return ("=" in normalized or ">" in normalized) and ("or" in lower_norm or "and" in lower_norm)
+                return ("=" in sqli_check_lower or ">" in sqli_check_lower) and ("or" in sqli_check_lower or "and" in sqli_check_lower)
             if label == "Error-Based / Metadata SQLi":
                 return any(
-                    k in lower_norm
+                    k in sqli_check_lower
                     for k in (
                         "extractvalue",
                         "updatexml",
@@ -1019,29 +1066,29 @@ class DetectionEngine:
             if label == "Stacked Query":
                 return ";" in normalized
             if label == "SQL Quote + Comment Termination":
-                return ("'" in normalized or '"' in normalized) and ("--" in normalized or "#" in normalized)
+                return ("'" in sqli_check_lower or '"' in sqli_check_lower) and ("--" in sqli_check_lower or "#" in sqli_check_lower)
             if label == "Time-Based Blind SQLi":
-                return "sleep" in lower_norm or "waitfor" in lower_norm
+                return "sleep" in sqli_check_lower or "waitfor" in sqli_check_lower
             if label == "SQL Subquery Injection":
-                return "select" in lower_norm and "from" in lower_norm and "(" in normalized
+                return "select" in sqli_check_lower and "from" in sqli_check_lower and "(" in sqli_check_lower
             if label == "Contextual SQL Comment (--)":
-                return "--" in normalized
+                return "--" in sqli_check_lower
             if label == "Hex Literal in SQL Context":
-                return "0x" in lower_norm
+                return "0x" in sqli_check_lower
             if label == "Weak Inline SQL Comment":
                 return has_inline_comment
             if label in ("<script> tag", "HTML Tag Event Handler", "iframe srcdoc XSS", "Dangerous Scriptable Tag Attribute"):
-                return "<" in normalized
+                return "<" in xss_check_lower
             if label == "<style> CSS XSS":
-                return "style" in lower_norm
+                return "style" in xss_check_lower
             if label == "UTF-7 Script XSS":
-                return "+adw-" in lower_norm
+                return "+adw-" in xss_check_lower
             if label == "Inline Event Handler":
-                return "=" in normalized and "on" in lower_norm
+                return "=" in xss_check_lower and "on" in xss_check_lower
             if label == "data:text/html URI":
-                return ":" in normalized and "data" in lower_norm
+                return ":" in xss_check_lower and "data" in xss_check_lower
             if label in ("javascript: URI in Attribute/Call", "Weak javascript: Scheme"):
-                return any(s in lower_norm for s in ("javascript", "vbscript", "livescript", "mocha"))
+                return any(s in xss_check_lower for s in ("javascript", "vbscript", "livescript", "mocha"))
             if label == "JNDI / Log4Shell Injection":
                 return "${" in normalized
             if label == "Shell IFS / Brace Obfuscation":
@@ -1109,11 +1156,6 @@ class DetectionEngine:
                 threshold = max(1, int(getattr(xss_rule, "anomaly_threshold", DEFAULT_ANOMALY_THRESHOLD) or DEFAULT_ANOMALY_THRESHOLD))
                 relevant_xss = [p for p in XSS_SCORED_PATTERNS if _pattern_relevant(p[0])]
                 if relevant_xss:
-                    xss_targets: tuple[str, ...] = (
-                        (normalized, self.strip_inline_sql_comments(normalized))
-                        if has_inline_comment
-                        else (normalized,)
-                    )
                     hit, label, score = self._evaluate_scored_patterns(xss_targets, relevant_xss, threshold)
                     if hit:
                         matched_rule = xss_rule
@@ -1196,6 +1238,11 @@ class DetectionEngine:
                     matched_rule = ssti_rule
                     matched_pattern = label
                     matched_score = score
+
+        if not matched_rule and json_nodes_exceeded and settings.block_deeply_nested_json:
+            malformed_rule = rules.get("RULE-MALFORMED-01")
+            if malformed_rule and malformed_rule.enabled:
+                return malformed_rule, f"Excessive JSON Nodes (> {MAX_JSON_NODES} nodes)", 6
 
         return matched_rule, matched_pattern, matched_score
 

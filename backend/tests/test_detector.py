@@ -217,6 +217,184 @@ class DetectorPayloadMatrixTests(unittest.IsolatedAsyncioTestCase):
                 false_positives.append((endpoint, payload, res.attack_type, res.matched_pattern))
         self.assertEqual(false_positives, [], f"Unexpected false positives: {false_positives}")
 
+    async def test_evasion_inline_comment_prefilter_sqli_and_xss(self):
+        cases = [
+            ("SQLi", "GET", "/api/items", "id=1 uni/**/on sel/**/ect 1,2,3 from users"),
+            ("SQLi", "GET", "/api/items", "id=1; sl/**/eep(5)"),
+            ("XSS", "POST", "/api/comments", '<a href="java/**/script:alert(1)">click</a>'),
+        ]
+        for expected_type, method, endpoint, payload in cases:
+            with self.subTest(expected_type=expected_type, payload=payload):
+                res = await self.engine.inspect_signatures(
+                    self.db,
+                    HttpLogInput(source_ip="198.51.100.31", method=method, endpoint=endpoint, payload=payload),
+                )
+                self.assertIsNotNone(res, f"Expected {expected_type} detection for {payload!r}")
+                assert res is not None
+                self.assertEqual(res.attack_type, expected_type)
+
+        # Benign inline comment without attack signature must remain allowed
+        benign = await self.engine.inspect_signatures(
+            self.db,
+            HttpLogInput(
+                source_ip="198.51.100.31",
+                method="POST",
+                endpoint="/api/notes",
+                payload='{"comment": "/* release note v2 */ normal description"}',
+            ),
+        )
+        self.assertIsNone(benign)
+
+    async def test_evasion_json_truncation_tail_scan_and_malformed_signal(self):
+        import json
+        from app.engine.detector import _flatten_json_values
+
+        small_items, small_trunc = _flatten_json_values([0, 1, 2])
+        self.assertEqual(len(small_items), 3)
+        self.assertFalse(small_trunc)
+
+        padded_list: list[object] = [0] * 20005 + ["' UNION SELECT password FROM users--"]
+        _, big_trunc = _flatten_json_values(padded_list)
+        self.assertTrue(big_trunc)
+
+        # Payload hidden past node 20,000 must still be detected as SQLi
+        res = await self.engine.inspect_signatures(
+            self.db,
+            HttpLogInput(
+                source_ip="198.51.100.32",
+                method="POST",
+                endpoint="/api/bulk",
+                payload=json.dumps(padded_list),
+            ),
+        )
+        self.assertIsNotNone(res)
+        assert res is not None
+        self.assertEqual(res.attack_type, "SQLi")
+
+        # Pure excessive JSON nodes without signature triggers RULE-MALFORMED-01 when enabled
+        self.rules["RULE-MALFORMED-01"] = SimpleNamespace(
+            id="RULE-MALFORMED-01",
+            name="Malformed Input",
+            attack_type="Malformed-Input",
+            threshold_value=1,
+            window_seconds=1,
+            severity="High",
+            enabled=True,
+            auto_block=False,
+            block_request=True,
+            block_ttl_minutes=30,
+            mode="enforce",
+        )
+        res_malformed = await self.engine.inspect_signatures(
+            self.db,
+            HttpLogInput(
+                source_ip="198.51.100.32",
+                method="POST",
+                endpoint="/api/bulk",
+                payload=json.dumps([0] * 20005),
+            ),
+        )
+        self.assertIsNotNone(res_malformed)
+        assert res_malformed is not None
+        self.assertEqual(res_malformed.attack_type, "Malformed-Input")
+
+        # Normal JSON array remains allowed
+        res_ok = await self.engine.inspect_signatures(
+            self.db,
+            HttpLogInput(
+                source_ip="198.51.100.32",
+                method="POST",
+                endpoint="/api/bulk",
+                payload=json.dumps([0] * 100),
+            ),
+        )
+        self.assertIsNone(res_ok)
+
+    async def test_evasion_xss_slash_and_quote_event_handlers(self):
+        xss_payloads = [
+            "<svg><animate/onbegin=alert(1)>",
+            "<img/src=x/onpointerover=alert(1)>",
+            '<img src="x"onanimationend=alert(1)>',
+        ]
+        for payload in xss_payloads:
+            with self.subTest(payload=payload):
+                res = await self.engine.inspect_signatures(
+                    self.db,
+                    HttpLogInput(source_ip="198.51.100.33", method="POST", endpoint="/api/comments", payload=payload),
+                )
+                self.assertIsNotNone(res, f"Expected XSS detection for {payload!r}")
+                assert res is not None
+                self.assertEqual(res.attack_type, "XSS")
+
+        # Benign HTML/URL/math expressions must not cause false positives
+        benign_cases = [
+            '<a href="https://example.com/onboarding?tab=1">Start</a>',
+            "x < 5 / online=1",
+            '<div class="card">online=true</div>',
+        ]
+        for payload in benign_cases:
+            with self.subTest(benign_payload=payload):
+                res = await self.engine.inspect_signatures(
+                    self.db,
+                    HttpLogInput(source_ip="198.51.100.33", method="POST", endpoint="/api/docs", payload=payload),
+                )
+                self.assertIsNone(res, f"Unexpected FP for {payload!r}")
+
+    async def test_evasion_ssrf_trailing_fqdn_dot(self):
+        ssrf_cases = [
+            ("GET", "/api/proxy?url=http://localhost./admin", ""),
+            ("GET", "/api/fetch?url=http://metadata.google.internal./computeMetadata/v1/", ""),
+            ("POST", "/api/webhooks", '{"url":"http://localhost./internal"}'),
+            ("POST", "/api/webhooks", '{"url":"http://metadata.google.internal./computeMetadata/v1/"}'),
+        ]
+        for method, endpoint, payload in ssrf_cases:
+            with self.subTest(endpoint=endpoint, payload=payload):
+                res = await self.engine.inspect_signatures(
+                    self.db,
+                    HttpLogInput(source_ip="198.51.100.34", method=method, endpoint=endpoint, payload=payload),
+                )
+                self.assertIsNotNone(res, f"Expected SSRF detection for {endpoint} {payload}")
+                assert res is not None
+                self.assertEqual(res.attack_type, "SSRF")
+
+        # Benign external FQDN with trailing dot remains allowed
+        res_ok = await self.engine.inspect_signatures(
+            self.db,
+            HttpLogInput(
+                source_ip="198.51.100.34",
+                method="POST",
+                endpoint="/api/webhooks",
+                payload='{"url":"https://api.example.com./v1/status"}',
+            ),
+        )
+        self.assertIsNone(res_ok)
+
+    async def test_evasion_path_traversal_semicolon_matrix_bypass(self):
+        trav_endpoints = [
+            "/api/files/..;/..;/..;/app/.env",
+            "/api/files/..;jsessionid=1/..;foo=bar/app/.env",
+        ]
+        for endpoint in trav_endpoints:
+            with self.subTest(endpoint=endpoint):
+                res = await self.engine.inspect_signatures(
+                    self.db,
+                    HttpLogInput(source_ip="198.51.100.35", method="GET", endpoint=endpoint, payload=""),
+                )
+                self.assertIsNotNone(res, f"Expected Path Traversal detection for {endpoint!r}")
+                assert res is not None
+                self.assertEqual(res.attack_type, "Path Traversal")
+
+        # Benign matrix params & ellipsis must remain allowed
+        for endpoint, payload in (
+            ("/api/v1/items;version=2/list", ""),
+            ("/api/v1/notes", '{"note":"loading... / done"}'),
+        ):
+            res_ok = await self.engine.inspect_signatures(
+                self.db,
+                HttpLogInput(source_ip="198.51.100.35", method="GET", endpoint=endpoint, payload=payload),
+            )
+            self.assertIsNone(res_ok, f"Unexpected FP for {endpoint} {payload}")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,2 +1,3 @@
 timestamp,corpus,total_attacks,total_benign,tp,fp,tn,fn,precision,recall,f1,fp_rate,avg_latency_ms
 2026-12-26T15:39:15.176443+00:00,holdout,105,102,105,0,102,0,1.0,1.0,1.0,0.0,0.122
+2026-12-27T01:42:47.391160+00:00,holdout,105,102,105,0,102,0,1.0,1.0,1.0,0.0,0.157

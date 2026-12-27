@@ -321,7 +321,7 @@ async def setup_2fa(
 ):
     username = str(user.get("sub", "")).strip()
     role = str(user.get("role", "admin"))
-    if not username or username in _INTERNAL_SERVICE_IDENTITIES:
+    if not username or username.lower() in _INTERNAL_SERVICE_IDENTITIES:
         raise HTTPException(status_code=400, detail="Định danh nội bộ không hỗ trợ thiết lập TOTP.")
     client_ip = _safe_client_ip(request)
     if client_ip:
@@ -329,7 +329,11 @@ async def setup_2fa(
     await _check_2fa_lockout(username, client_ip)
     await _enforce_2fa_rate_limit(username, client_ip, db=db, action="auth_2fa_setup", user_role=role)
 
-    row = await db.get(UserAccountModel, username)
+    row = (
+        await db.execute(
+            select(UserAccountModel).where(UserAccountModel.username == username).with_for_update()
+        )
+    ).scalar_one_or_none()
     if row is not None and row.totp_enabled:
         clean_body = body if isinstance(body, TotpSetupRequest) else None
         current_code = (clean_body.current_code if clean_body else None) or ""
@@ -370,6 +374,9 @@ async def setup_2fa(
         # Giữ nguyên totp_secret và totp_enabled hiện tại cho đến khi xác minh xong bí mật mới
         row.pending_totp_secret = encrypted_pending
         row.updated_at = datetime.now(timezone.utc)
+
+    # Commit pending TOTP secret & consumed step under the FOR UPDATE transaction before issuing tokens.
+    await db.commit()
 
     verify_token: str | None = None
     if user.get("scope") == "2fa_enroll":
@@ -414,7 +421,7 @@ async def verify_2fa(
 ):
     username = str(user.get("sub", "")).strip()
     role = str(user.get("role", "admin"))
-    if not username or username in _INTERNAL_SERVICE_IDENTITIES:
+    if not username or username.lower() in _INTERNAL_SERVICE_IDENTITIES:
         raise HTTPException(status_code=400, detail="Định danh nội bộ không hỗ trợ xác minh TOTP.")
     client_ip = _safe_client_ip(request)
     if client_ip:
@@ -422,7 +429,11 @@ async def verify_2fa(
     await _check_2fa_lockout(username, client_ip)
     await _enforce_2fa_rate_limit(username, client_ip, db=db, action="auth_2fa_verify", user_role=role)
 
-    row = await db.get(UserAccountModel, username)
+    row = (
+        await db.execute(
+            select(UserAccountModel).where(UserAccountModel.username == username).with_for_update()
+        )
+    ).scalar_one_or_none()
     target_encrypted = (getattr(row, "pending_totp_secret", None) or getattr(row, "totp_secret", None)) if row else None
     if not row or not target_encrypted:
         raise HTTPException(status_code=400, detail="Chưa khởi tạo bí mật 2FA cho tài khoản.")
@@ -451,6 +462,8 @@ async def verify_2fa(
     row.recovery_codes_json = recovery_hashes_json
     row.token_version = int(getattr(row, "token_version", 1) or 1) + 1
     row.updated_at = datetime.now(timezone.utc)
+    # Commit consumed TOTP step, active secret, recovery codes and token_version under FOR UPDATE lock.
+    await db.commit()
     await _clear_2fa_failures(username, client_ip)
     await _clear_known_good_login_ips(username)
     await _write_audit_log(
@@ -535,7 +548,7 @@ async def change_own_password(
     user: dict = Depends(require_viewer_auth),
 ):
     username = str(user.get("sub", "")).strip()
-    if not username or username in _INTERNAL_SERVICE_IDENTITIES:
+    if not username or username.lower() in _INTERNAL_SERVICE_IDENTITIES:
         raise HTTPException(status_code=400, detail="Định danh nội bộ không hỗ trợ đổi mật khẩu.")
     if username in ("admin", "soc-admin") and settings.soc_admin_password.strip():
         raise HTTPException(
@@ -574,6 +587,11 @@ async def create_user(
     _admin: dict = Depends(require_admin_auth),
 ):
     clean_user = body.username.strip()
+    if clean_user.lower() in _INTERNAL_SERVICE_IDENTITIES:
+        raise HTTPException(
+            status_code=400,
+            detail="Không thể tạo tài khoản trùng với định danh dịch vụ nội bộ.",
+        )
     existing = await db.get(UserAccountModel, clean_user)
     if existing:
         raise HTTPException(status_code=409, detail="Tên người dùng đã tồn tại.")

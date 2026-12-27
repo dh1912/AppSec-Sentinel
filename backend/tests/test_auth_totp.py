@@ -947,6 +947,120 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
             )
         )
 
+    async def test_item6_create_user_rejects_internal_identities_and_2fa_uses_for_update(self) -> None:
+        """Item 6: create_user rejects reserved internal service identities (400) and setup_2fa/verify_2fa lock rows with FOR UPDATE."""
+        import asyncio
+
+        user_store: dict[str, UserAccountModel] = {}
+        db_create = MagicMock()
+        db_create.get = AsyncMock(side_effect=lambda model, key: user_store.get(key) if model is UserAccountModel else None)
+        db_create.add = lambda obj: user_store.__setitem__(obj.username, obj) if isinstance(obj, UserAccountModel) else None
+        db_create.commit = AsyncMock()
+
+        for reserved in ("system", "service", "express-ws-bridge", "SYSTEM", "Service"):
+            with self.assertRaises(HTTPException, msg=f"create_user must reject {reserved!r}") as ctx:
+                await app_main.create_user(
+                    app_main.UserCreateRequest(username=reserved, password="StrongUser!2026", role="viewer"),
+                    request=None,
+                    db=db_create,
+                    _admin={"sub": "admin", "role": "admin"},
+                )
+            self.assertEqual(ctx.exception.status_code, 400)
+        self.assertEqual(user_store, {})
+
+        # Verify setup_2fa and verify_2fa query UserAccountModel with FOR UPDATE and serialize concurrent verify_2fa
+        salt_b64, hash_b64 = hash_password("TwoFactorRace!2026")
+        persisted: dict[str, object] = {
+            "username": "tfa_race",
+            "password_hash_b64": hash_b64,
+            "salt_b64": salt_b64,
+            "role": "analyst",
+            "totp_enabled": False,
+            "totp_secret": None,
+            "pending_totp_secret": None,
+            "recovery_codes_json": "[]",
+            "last_used_totp_step": 0,
+            "token_version": 1,
+        }
+        row_lock = asyncio.Lock()
+        seen_for_update: list[bool] = []
+
+        class _RowLocking2FASession:
+            def __init__(self):
+                self._loaded: UserAccountModel | None = None
+                self._holds_lock = False
+
+            async def execute(self, stmt):
+                is_for_update = bool(getattr(stmt, "for_update", False))
+                seen_for_update.append(is_for_update)
+                if is_for_update:
+                    await row_lock.acquire()
+                    self._holds_lock = True
+                await asyncio.sleep(0.02)
+                self._loaded = UserAccountModel(**persisted)
+                res = MagicMock()
+                res.scalar_one_or_none = lambda: self._loaded
+                return res
+
+            def add(self, _obj):
+                return None
+
+            async def commit(self):
+                if self._loaded is not None:
+                    persisted["totp_enabled"] = self._loaded.totp_enabled
+                    persisted["totp_secret"] = self._loaded.totp_secret
+                    persisted["pending_totp_secret"] = self._loaded.pending_totp_secret
+                    persisted["last_used_totp_step"] = self._loaded.last_used_totp_step
+                    persisted["recovery_codes_json"] = self._loaded.recovery_codes_json
+                    persisted["token_version"] = self._loaded.token_version
+                if self._holds_lock:
+                    self._holds_lock = False
+                    row_lock.release()
+
+            async def rollback(self):
+                if self._holds_lock:
+                    self._holds_lock = False
+                    row_lock.release()
+
+        with (
+            patch.object(app_auth_router, "_reject_if_ip_blocked", AsyncMock()),
+            patch.object(app_auth_router, "_check_2fa_lockout", AsyncMock()),
+            patch.object(app_auth_router, "_enforce_2fa_rate_limit", AsyncMock()),
+            patch.object(app_auth_router, "_record_2fa_failure", AsyncMock(return_value=False)),
+            patch.object(app_auth_router, "_clear_2fa_failures", AsyncMock()),
+            patch.object(app_auth_router, "_clear_known_good_login_ips", AsyncMock()),
+        ):
+            setup_sess = _RowLocking2FASession()
+            setup_res = await app_main.setup_2fa(
+                request=None,
+                db=setup_sess,
+                user={"sub": "tfa_race", "role": "analyst"},
+            )
+            self.assertTrue(setup_res["ok"])
+            self.assertEqual(seen_for_update, [True])
+
+            live_code = _compute_totp_at(setup_res["secret"], int(time.time()) // 30)
+
+            async def _attempt_verify():
+                sess = _RowLocking2FASession()
+                try:
+                    return await app_main.verify_2fa(
+                        app_main.TotpVerifyRequest(code=live_code),
+                        request=None,
+                        db=sess,
+                        user={"sub": "tfa_race", "role": "analyst"},
+                    )
+                except HTTPException as exc:
+                    await sess.rollback()
+                    return exc.status_code
+
+            v1, v2 = await asyncio.gather(_attempt_verify(), _attempt_verify())
+            self.assertEqual(seen_for_update, [True, True, True])
+            successes = [r for r in (v1, v2) if isinstance(r, dict) and r.get("ok")]
+            failures = [r for r in (v1, v2) if r == 401]
+            self.assertEqual(len(successes), 1)
+            self.assertEqual(len(failures), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
