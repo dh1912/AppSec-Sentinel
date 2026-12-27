@@ -10,14 +10,14 @@ import redis.asyncio as redis
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
+from app.core.db import BlockedIpModel, WhitelistIpModel
+from app.core.security import is_trusted_proxy_ip
+
 try:
     import fcntl
 except ImportError:  # pragma: no cover
     fcntl = None  # type: ignore[assignment]
-
-from app.core.config import settings
-from app.core.db import BlockedIpModel, WhitelistIpModel
-from app.core.security import is_trusted_proxy_ip
 
 logger = logging.getLogger("appsec.enforcer")
 

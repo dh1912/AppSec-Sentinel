@@ -6,6 +6,9 @@ line-length = 140
 select = ["E", "F", "W"]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["E731"]
+
 [tool.mypy]
 python_version = "3.11"
 ignore_missing_imports = true

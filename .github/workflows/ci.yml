@@ -27,7 +27,7 @@ jobs:
       - name: Fast syntax & undefined-name gate with ruff (F821, F811, E9)
         run: ruff check backend --select F821,F811,E9
       - name: Lint Python backend with ruff
-        run: ruff check backend/ --select E,F,W
+        run: ruff check --config backend/pyproject.toml backend/
       - name: Type-check entire backend/app with mypy
         run: mypy --config-file backend/pyproject.toml backend/app
       - name: Security static analysis with bandit
