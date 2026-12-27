@@ -38,7 +38,6 @@ from app.deps import (
 )
 from app.deps.auth import (
     known_good_login_ips_fallback,
-    require_enrollment_or_viewer_auth,
     require_enrollment_setup_or_viewer_auth,
     require_enrollment_verify_or_viewer_auth,
 )

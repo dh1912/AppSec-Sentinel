@@ -74,7 +74,6 @@ from app.deps import (
     _write_audit_log,
     _write_throttled_login_failure_audit,
     require_admin_auth,
-    require_enrollment_or_viewer_auth,
     require_enrollment_setup_or_viewer_auth,
     require_enrollment_verify_or_viewer_auth,
     require_viewer_auth,
