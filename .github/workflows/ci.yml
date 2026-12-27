@@ -188,6 +188,7 @@ jobs:
       BFF_SERVICE_TOKEN: ci_bff_service_token_at_least_32_chars_2026
       TOTP_ENCRYPTION_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
       REQUIRE_HTTPS_IN_PRODUCTION: "false"
+      REQUIRE_2FA: "false"
       ENABLE_IPTABLES: "false"
     steps:
       - uses: actions/checkout@v4

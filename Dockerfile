@@ -34,6 +34,8 @@ ENV NODE_ENV=production \
     PORT=3000 \
     SENTINEL_DATA_DIR=/tmp/sentinel-data
 
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY --from=deps /app/node_modules ./node_modules
