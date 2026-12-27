@@ -1,4 +1,5 @@
 import asyncio
+import functools
 from logging.config import fileConfig
 
 from alembic import context
@@ -30,7 +31,7 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
-def do_run_migrations(connection) -> None:
+def do_run_migrations(connection, *, manage_transaction: bool = True) -> None:
     dialect_name = getattr(getattr(connection, "dialect", None), "name", "")
     is_pg = dialect_name == "postgresql"
     if is_pg:
@@ -46,24 +47,24 @@ def do_run_migrations(connection) -> None:
             connection.exec_driver_sql(
                 "ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)"
             )
-            if connection.in_transaction():
+            if manage_transaction and connection.in_transaction():
                 connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
-        if connection.in_transaction():
+        if manage_transaction and connection.in_transaction():
             connection.commit()
     finally:
         if is_pg:
             connection.exec_driver_sql(f"SELECT pg_advisory_unlock({ADVISORY_LOCK_INIT_ID})")
-            if connection.in_transaction():
+            if manage_transaction and connection.in_transaction():
                 connection.commit()
 
 
 async def run_async_migrations() -> None:
     connectable_from_attr = config.attributes.get("connection")
     if connectable_from_attr is not None:
-        do_run_migrations(connectable_from_attr)
+        do_run_migrations(connectable_from_attr, manage_transaction=False)
         return
 
     configuration = config.get_section(config.config_ini_section, {})
@@ -75,14 +76,14 @@ async def run_async_migrations() -> None:
         poolclass=pool.NullPool,
     )
     async with connectable.connect() as connection:
-        await connection.run_sync(do_run_migrations)
+        await connection.run_sync(functools.partial(do_run_migrations, manage_transaction=True))
     await connectable.dispose()
 
 
 def run_migrations_online() -> None:
     connectable_from_attr = config.attributes.get("connection")
     if connectable_from_attr is not None:
-        do_run_migrations(connectable_from_attr)
+        do_run_migrations(connectable_from_attr, manage_transaction=False)
         return
     asyncio.run(run_async_migrations())
 
