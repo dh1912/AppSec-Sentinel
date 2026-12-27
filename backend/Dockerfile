@@ -14,7 +14,7 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt ./
-RUN pip install --upgrade pip && pip install -r requirements.txt
+RUN pip install --upgrade pip setuptools wheel && pip install -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Stage 2: runtime - image chay that, user khong phai root
@@ -26,7 +26,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PATH="/opt/venv/bin:$PATH" \
     XDG_CACHE_HOME=/tmp/.cache
 
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
+    && /usr/local/bin/python -m pip install --no-cache-dir --upgrade pip \
+    && rm -rf /root/.cache
 
 RUN groupadd --system --gid 10001 appsec \
     && useradd --system --uid 10001 --gid appsec --home-dir /app --shell /usr/sbin/nologin appsec

@@ -190,6 +190,7 @@ jobs:
       REQUIRE_HTTPS_IN_PRODUCTION: "false"
       REQUIRE_2FA: "false"
       ENABLE_IPTABLES: "false"
+      TRUSTED_PROXIES: '["127.0.0.1/32"]'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
