@@ -36,6 +36,16 @@ def do_run_migrations(connection) -> None:
     if is_pg:
         connection.exec_driver_sql(f"SELECT pg_advisory_lock({ADVISORY_LOCK_INIT_ID})")
     try:
+        if is_pg:
+            connection.exec_driver_sql(
+                "CREATE TABLE IF NOT EXISTS alembic_version ("
+                "version_num VARCHAR(64) NOT NULL, "
+                "CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)"
+                ")"
+            )
+            connection.exec_driver_sql(
+                "ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)"
+            )
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
