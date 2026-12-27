@@ -51,23 +51,56 @@ _READY, _SKIP_REASON = _live_env_available()
 @unittest.skipUnless(_READY, _SKIP_REASON)
 class PostgresRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        from app.core.config import settings
-        from app.core.db import init_db
+        import redis.asyncio as redis_async
+        import app.deps as app_deps
         import app.main as app_main
+        import app.runtime as app_runtime
+        from app.core.config import settings
+        from app.core.db import engine, init_db
+        from app.middleware.http_collector import HttpSecurityCollectorMiddleware
 
         self._tmpdir = tempfile.TemporaryDirectory()
         self._old_blocklist_path = settings.nginx_blocklist_path
         settings.nginx_blocklist_path = os.path.join(self._tmpdir.name, "blocked_ips.conf")
-        await init_db()
+
+        fresh_redis = redis_async.from_url(settings.redis_url, decode_responses=True)
+        app_runtime.redis_client = fresh_redis
+        app_main.redis_client = fresh_redis
+        app_deps.redis_client = fresh_redis
+
         self.app = app_main.app
-        self.redis = app_main.redis_client
+        # Update middleware config (before stack build) and live middleware instance (after stack build)
+        for mw in getattr(self.app, "user_middleware", []) or []:
+            if getattr(mw, "cls", None) is HttpSecurityCollectorMiddleware:
+                mw_kwargs = getattr(mw, "kwargs", None)
+                if isinstance(mw_kwargs, dict) and "redis_client" in mw_kwargs:
+                    mw_kwargs["redis_client"] = fresh_redis
+                mw_options = getattr(mw, "options", None)
+                if isinstance(mw_options, dict) and "redis_client" in mw_options:
+                    mw_options["redis_client"] = fresh_redis
+
+        node = getattr(self.app, "middleware_stack", None)
+        while node is not None:
+            if isinstance(node, HttpSecurityCollectorMiddleware):
+                node.redis = fresh_redis
+            node = getattr(node, "app", None)
+
+        await engine.dispose()
+        await init_db()
+        self.redis = fresh_redis
         self.admin_password = settings.soc_admin_password
 
     async def asyncTearDown(self):
         from app.core.config import settings
+        from app.core.db import engine
 
-        settings.nginx_blocklist_path = self._old_blocklist_path
-        self._tmpdir.cleanup()
+        try:
+            if getattr(self, "redis", None) is not None:
+                await self.redis.aclose()
+        finally:
+            await engine.dispose()
+            settings.nginx_blocklist_path = self._old_blocklist_path
+            self._tmpdir.cleanup()
 
     def test_01_alembic_upgrade_downgrade_upgrade_cycle(self):
         alembic_ini = BACKEND_ROOT / "alembic.ini"
@@ -198,9 +231,12 @@ class PostgresRedisIntegrationTests(unittest.IsolatedAsyncioTestCase):
         import httpx
         from sqlalchemy import select
         from app.core.db import AsyncSessionLocal, AttackEventModel
+        from app.engine.detector import invalidate_rules_cache
 
         attacker_ip = "198.51.100.244"
+        invalidate_rules_cache()
         await self.redis.delete(f"sentinel:blocked:{attacker_ip}")
+        await self.redis.srem("sentinel:whitelist", attacker_ip)
         transport = httpx.ASGITransport(app=self.app)
         async with httpx.AsyncClient(transport=transport, base_url="https://localhost") as client:
             res = await client.get(

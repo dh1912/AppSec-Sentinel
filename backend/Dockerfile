@@ -27,8 +27,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     XDG_CACHE_HOME=/tmp/.cache
 
 RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/* \
-    && /usr/local/bin/python -m pip install --no-cache-dir --upgrade pip \
-    && rm -rf /root/.cache
+    && /usr/local/bin/python -m pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && rm -rf /usr/local/lib/python3.12/ensurepip /root/.cache
 
 RUN groupadd --system --gid 10001 appsec \
     && useradd --system --uid 10001 --gid appsec --home-dir /app --shell /usr/sbin/nologin appsec
