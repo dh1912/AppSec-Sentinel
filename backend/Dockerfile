@@ -36,6 +36,7 @@ RUN groupadd --system --gid 10001 appsec \
 WORKDIR /app
 
 COPY --from=builder /opt/venv /opt/venv
+RUN find /opt/venv /usr/local/lib/python3.12 -path '*pip*' \( -name '*.cdx.json' -o -name '*.spdx.json' \) -delete
 
 COPY app ./app
 COPY alembic ./alembic

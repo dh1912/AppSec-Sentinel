@@ -46,12 +46,18 @@ def do_run_migrations(connection) -> None:
             connection.exec_driver_sql(
                 "ALTER TABLE alembic_version ALTER COLUMN version_num TYPE VARCHAR(64)"
             )
+            if connection.in_transaction():
+                connection.commit()
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():
             context.run_migrations()
+        if connection.in_transaction():
+            connection.commit()
     finally:
         if is_pg:
             connection.exec_driver_sql(f"SELECT pg_advisory_unlock({ADVISORY_LOCK_INIT_ID})")
+            if connection.in_transaction():
+                connection.commit()
 
 
 async def run_async_migrations() -> None:
