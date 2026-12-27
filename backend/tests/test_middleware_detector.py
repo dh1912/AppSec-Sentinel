@@ -833,11 +833,17 @@ class MiddlewareDetectorRegressionTests(BaseSecurityTestCase):
             snap = await app_main.get_snapshot(db=db_snap, _admin={"sub": "viewer", "role": "viewer"})
 
         mock_reap.assert_not_awaited()
-        # The blocked_ips SELECT statement must include an OR filter on expires_at
+        # The blocked_ips SELECT statement must include an OR filter on expires_at (supports both _FakeQuery and SQLAlchemy 2.0)
         blocked_stmt = captured_stmts[1]
+        has_stub_or = any(
+            isinstance(clause, tuple) and clause[0] == "or"
+            for clause in (getattr(blocked_stmt, "where_clauses", None) or [])
+        )
+        stmt_sql = str(blocked_stmt).lower()
+        has_sa_or = bool(getattr(blocked_stmt, "_where_criteria", None)) and "expires_at" in stmt_sql and " or " in stmt_sql
         self.assertTrue(
-            any(isinstance(clause, tuple) and clause[0] == "or" for clause in getattr(blocked_stmt, "where_clauses", [])),
-            msg=f"Expected SQL OR filter on BlockedIpModel.expires_at, got {getattr(blocked_stmt, 'where_clauses', None)}",
+            has_stub_or or has_sa_or,
+            msg=f"Expected SQL OR filter on BlockedIpModel.expires_at, got {blocked_stmt!r}",
         )
         returned_ips = [b["ip"] for b in snap["blockedIps"]]
         self.assertEqual(returned_ips, ["203.0.113.10", "203.0.113.11"])

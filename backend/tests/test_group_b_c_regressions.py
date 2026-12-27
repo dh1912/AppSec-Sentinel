@@ -10,7 +10,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import security_harness  # noqa: F401
+from security_harness import stmt_extract_eq_values
 from fastapi import HTTPException
 
 from app import runtime
@@ -83,17 +83,18 @@ class _InMemoryUserDB:
     async def execute(self, stmt):
         rows = list(self.users.values())
         matched_user = None
-        clauses = getattr(stmt, "where_clauses", None) or []
-        for clause in clauses:
-            if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
-                matched_user = self.users.get(clause[1])
-                rows = [matched_user] if matched_user is not None else []
-                break
+        eq_values = stmt_extract_eq_values(stmt)
+        if eq_values:
+            for val in eq_values:
+                if val in self.users:
+                    matched_user = self.users[val]
+                    break
+            rows = [matched_user] if matched_user is not None else []
         scalars = MagicMock()
         scalars.all = lambda: rows
         res = MagicMock()
         res.scalars = lambda: scalars
-        res.scalar_one_or_none = lambda: (matched_user if clauses else (rows[0] if len(rows) == 1 else None))
+        res.scalar_one_or_none = lambda: (matched_user if eq_values else (rows[0] if len(rows) == 1 else None))
         return res
 
     async def commit(self):

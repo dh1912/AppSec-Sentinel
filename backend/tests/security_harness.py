@@ -733,6 +733,28 @@ def make_hermetic_db_session_factory(db_session: MagicMock | None = None):
     return lambda: _SessionCtx(), sess
 
 
+def stmt_has_for_update(stmt) -> bool:
+    """Return True if a SELECT statement uses FOR UPDATE (SQLAlchemy 2.0 or _FakeQuery stub)."""
+    return bool(getattr(stmt, "for_update", False)) or getattr(stmt, "_for_update_arg", None) is not None
+
+
+def stmt_extract_eq_values(stmt) -> list:
+    """Extract literal equality filter values from a SELECT statement (SQLAlchemy 2.0 or _FakeQuery stub)."""
+    values: list = []
+    for clause in getattr(stmt, "where_clauses", None) or []:
+        if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
+            values.append(clause[1])
+    for crit in getattr(stmt, "_where_criteria", None) or []:
+        right = getattr(crit, "right", None)
+        if right is not None and hasattr(right, "value"):
+            values.append(right.value)
+            continue
+        left = getattr(crit, "left", None)
+        if left is not None and hasattr(left, "value"):
+            values.append(left.value)
+    return values
+
+
 __all__ = [
     "AsyncMock",
     "AttackEventModel",
@@ -798,6 +820,8 @@ __all__ = [
     "scan_fim_baselines_now",
     "settings",
     "sign_bff_request",
+    "stmt_extract_eq_values",
+    "stmt_has_for_update",
     "sync_fim_baselines_with_db",
     "tempfile",
     "time",

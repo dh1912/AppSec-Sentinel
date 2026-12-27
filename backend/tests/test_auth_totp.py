@@ -34,6 +34,8 @@ from security_harness import (
     redis,
     rotate_all_totp_secrets,
     settings,
+    stmt_extract_eq_values,
+    stmt_has_for_update,
     tempfile,
     time,
     timezone,
@@ -138,9 +140,9 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         def _make_user_exec(store_ref):
             async def _exec(stmt):
                 found = None
-                for clause in getattr(stmt, "where_clauses", []) or []:
-                    if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
-                        found = store_ref.get(clause[1])
+                for val in stmt_extract_eq_values(stmt):
+                    if val in store_ref:
+                        found = store_ref[val]
                         break
                 res = MagicMock()
                 res.scalar_one_or_none = lambda: found
@@ -332,9 +334,9 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
         db_u.get = AsyncMock(side_effect=lambda model, key: user_store.get(key) if model is UserAccountModel else None)
         async def _exec_u(stmt):
             found = None
-            for clause in getattr(stmt, "where_clauses", []) or []:
-                if isinstance(clause, tuple) and len(clause) == 2 and clause[0] == "eq":
-                    found = user_store.get(clause[1])
+            for val in stmt_extract_eq_values(stmt):
+                if val in user_store:
+                    found = user_store[val]
                     break
             res = MagicMock()
             res.scalar_one_or_none = lambda: found
@@ -816,7 +818,7 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
                 self._holds_lock = False
 
             async def execute(self, stmt):
-                is_for_update = bool(getattr(stmt, "for_update", False))
+                is_for_update = stmt_has_for_update(stmt)
                 seen_for_update.append(is_for_update)
                 if is_for_update:
                     await row_lock.acquire()
@@ -991,7 +993,7 @@ class AuthTotpRegressionTests(BaseSecurityTestCase):
                 self._holds_lock = False
 
             async def execute(self, stmt):
-                is_for_update = bool(getattr(stmt, "for_update", False))
+                is_for_update = stmt_has_for_update(stmt)
                 seen_for_update.append(is_for_update)
                 if is_for_update:
                     await row_lock.acquire()
