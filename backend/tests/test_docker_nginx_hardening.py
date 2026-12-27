@@ -417,6 +417,102 @@ class DockerNginxHardeningRegressionTests(BaseSecurityTestCase):
         override_text = (BACKEND_ROOT / "docker-compose.override.yml").read_text(encoding="utf-8")
         self.assertIn("APP_ENV: development", override_text)
 
+    def test_nginx_entrypoint_prod_blocks_internal_endpoints_rate_limits_sse_and_validates_cidrs(self):
+        import re
+        import stat
+        import subprocess
+
+        entrypoint_path = str(BACKEND_ROOT / "nginx" / "entrypoint.sh")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bin_dir = os.path.join(tmpdir, "bin")
+            os.makedirs(bin_dir, exist_ok=True)
+            fake_nginx = os.path.join(bin_dir, "nginx")
+            with open(fake_nginx, "w", encoding="utf-8") as fh:
+                fh.write("#!/bin/sh\nexit 0\n")
+            os.chmod(fake_nginx, os.stat(fake_nginx).st_mode | stat.S_IXUSR)
+
+            blocklist_dir = os.path.join(tmpdir, "blocklist")
+            blocklist_file = os.path.join(blocklist_dir, "blocked_ips.conf")
+            conf_target = os.path.join(tmpdir, "default.conf")
+            cert_file = os.path.join(tmpdir, "tls.crt")
+            key_file = os.path.join(tmpdir, "tls.key")
+            with open(cert_file, "w", encoding="utf-8") as fh:
+                fh.write("DUMMY CERT\n")
+            with open(key_file, "w", encoding="utf-8") as fh:
+                fh.write("DUMMY KEY\n")
+
+            base_env = {
+                "PATH": f"{bin_dir}:{os.environ.get('PATH', '/usr/bin:/bin')}",
+                "APP_ENV": "production",
+                "NGINX_BLOCKLIST": blocklist_file,
+                "NGINX_BLOCKLIST_DIR": blocklist_dir,
+                "NGINX_CONF_TARGET": conf_target,
+            }
+
+            def _assert_prod_hardening(conf_text: str) -> None:
+                self.assertRegex(conf_text, r"location\s*=\s*/api/v1/health/details\s*\{\s*return\s+404;\s*\}")
+                self.assertRegex(conf_text, r"location\s*=\s*/metrics\s*\{\s*return\s+404;\s*\}")
+                sse_match = re.search(r"location\s*=\s*/api/stream\s*\{(.*?)\n    \}", conf_text, re.DOTALL)
+                self.assertIsNotNone(sse_match, "Expected location = /api/stream block in generated config")
+                sse_block = sse_match.group(1)
+                self.assertIn("limit_req zone=api_rate burst=10 nodelay;", sse_block)
+                self.assertIn("limit_conn conn_per_ip 10;", sse_block)
+
+            # 1. Direct TLS production server block
+            tls_env = {**base_env, "NGINX_TLS_CERT": cert_file, "NGINX_TLS_KEY": key_file}
+            res_tls = subprocess.run(
+                ["sh", entrypoint_path],
+                env=tls_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_tls.returncode, 0, msg=res_tls.stderr)
+            _assert_prod_hardening(open(conf_target, encoding="utf-8").read())
+
+            # 2. EXTERNAL_TLS_TERMINATION=true production server block with valid IPv4 + IPv6 CIDRs
+            ext_env = {
+                **base_env,
+                "NGINX_TLS_CERT": os.path.join(tmpdir, "missing.crt"),
+                "NGINX_TLS_KEY": os.path.join(tmpdir, "missing.key"),
+                "EXTERNAL_TLS_TERMINATION": "true",
+                "NGINX_TRUSTED_PROXY_CIDRS": "172.28.0.13/32, fd00::/8",
+            }
+            res_ext = subprocess.run(
+                ["sh", entrypoint_path],
+                env=ext_env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_ext.returncode, 0, msg=res_ext.stderr)
+            ext_conf = open(conf_target, encoding="utf-8").read()
+            _assert_prod_hardening(ext_conf)
+            self.assertIn("set_real_ip_from 172.28.0.13/32;", ext_conf)
+            self.assertIn("set_real_ip_from fd00::/8;", ext_conf)
+
+            # 3. Malicious / malformed NGINX_TRUSTED_PROXY_CIDRS must be rejected before writing config
+            bad_cidrs = [
+                "10.0.0.1; return 200;",
+                "10.0.0.1 10.0.0.2",
+                "10.0.0.1/33",
+                "999.0.0.1/32",
+                "not-a-cidr",
+                "10.0.0.1\nreturn 200;",
+            ]
+            for bad_value in bad_cidrs:
+                bad_env = {**ext_env, "NGINX_TRUSTED_PROXY_CIDRS": bad_value}
+                res_bad = subprocess.run(
+                    ["sh", entrypoint_path],
+                    env=bad_env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertNotEqual(res_bad.returncode, 0, msg=f"Expected failure for CIDR: {bad_value!r}")
+                self.assertIn("Invalid CIDR", res_bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
+

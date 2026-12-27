@@ -1,15 +1,26 @@
 #!/bin/sh
 set -eu
 
-BLOCKLIST="/etc/nginx/blocklist/blocked_ips.conf"
-BLOCKLIST_DIR="/etc/nginx/blocklist"
-CONF_TARGET="/etc/nginx/conf.d/default.conf"
+BLOCKLIST="${NGINX_BLOCKLIST:-/etc/nginx/blocklist/blocked_ips.conf}"
+BLOCKLIST_DIR="${NGINX_BLOCKLIST_DIR:-/etc/nginx/blocklist}"
+CONF_TARGET="${NGINX_CONF_TARGET:-/etc/nginx/conf.d/default.conf}"
 TLS_CERT="${NGINX_TLS_CERT:-/etc/nginx/certs/tls.crt}"
 TLS_KEY="${NGINX_TLS_KEY:-/etc/nginx/certs/tls.key}"
 APP_ENV_VAL="${APP_ENV:-production}"
 EXTERNAL_TLS="${EXTERNAL_TLS_TERMINATION:-false}"
 TRUSTED_CIDRS="${NGINX_TRUSTED_PROXY_CIDRS:-}"
 BFF_UPSTREAM="${NGINX_BFF_UPSTREAM:-http://172.28.0.14:3000}"
+
+validate_cidr() {
+  _cidr="$1"
+  case "$_cidr" in
+    ""|*[!0-9a-fA-F.:/]*)
+      return 1
+      ;;
+  esac
+  # Accept only valid IPv4 (optional /0-32) or IPv6 (optional /0-128) tokens; reject whitespace, ';', or garbage
+  printf '%s\n' "$_cidr" | grep -Eq '^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}(/([0-9]|[12][0-9]|3[0-2]))?|[0-9a-fA-F:]+:[0-9a-fA-F:]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?)$'
+}
 
 # Khoi tao thu muc blocklist rieng cho sentinel-api (UID 10001) va tep blocked_ips.conf rong
 mkdir -p "$BLOCKLIST_DIR"
@@ -82,6 +93,14 @@ server {
 
     include $BLOCKLIST;
 
+    location = /api/v1/health/details {
+        return 404;
+    }
+
+    location = /metrics {
+        return 404;
+    }
+
     location = /api/v1/health {
         proxy_pass http://sentinel-api:8000;
         proxy_http_version 1.1;
@@ -118,6 +137,8 @@ server {
     }
 
     location = /api/stream {
+        limit_req zone=api_rate burst=10 nodelay;
+        limit_conn conn_per_ip 10;
         proxy_pass $BFF_UPSTREAM;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;
@@ -146,13 +167,24 @@ elif [ "$APP_ENV_VAL" = "production" ]; then
   if [ "$EXTERNAL_TLS" = "true" ]; then
     REALIP_LINES=""
     GEO_LINES=""
-    for cidr in $(printf '%s' "$TRUSTED_CIDRS" | tr ',' ' '); do
+    OLD_IFS="$IFS"
+    IFS=','
+    set -f
+    for cidr in $TRUSTED_CIDRS; do
+      while [ "${cidr# }" != "$cidr" ]; do cidr="${cidr# }"; done
+      while [ "${cidr% }" != "$cidr" ]; do cidr="${cidr% }"; done
       [ -n "$cidr" ] || continue
+      if ! validate_cidr "$cidr"; then
+        echo "ERROR: Invalid CIDR in NGINX_TRUSTED_PROXY_CIDRS: $cidr" >&2
+        exit 1
+      fi
       REALIP_LINES="${REALIP_LINES}    set_real_ip_from ${cidr};
 "
       GEO_LINES="${GEO_LINES}    ${cidr} 1;
 "
     done
+    set +f
+    IFS="$OLD_IFS"
     if [ -z "$GEO_LINES" ]; then
       echo "ERROR: NGINX_TRUSTED_PROXY_CIDRS must be explicitly configured when EXTERNAL_TLS_TERMINATION=true." >&2
       exit 1
@@ -206,6 +238,14 @@ $REALIP_LINES    real_ip_header X-Forwarded-For;
 
     include $BLOCKLIST;
 
+    location = /api/v1/health/details {
+        return 404;
+    }
+
+    location = /metrics {
+        return 404;
+    }
+
     location = /api/v1/health {
         proxy_pass http://sentinel-api:8000;
         proxy_http_version 1.1;
@@ -251,6 +291,8 @@ $REALIP_LINES    real_ip_header X-Forwarded-For;
         if (\$trusted_https_ok != 1) {
             return 403;
         }
+        limit_req zone=api_rate burst=10 nodelay;
+        limit_conn conn_per_ip 10;
         proxy_pass $BFF_UPSTREAM;
         proxy_http_version 1.1;
         proxy_set_header Host \$host;

@@ -120,3 +120,39 @@ class AlertingSSRFTests(BaseSecurityTestCase):
         self.assertEqual(call_args.args[0], "https://93.184.216.34:443/notify")
         self.assertEqual(call_args.kwargs["headers"]["Host"], "hooks.example.com")
         self.assertEqual(call_args.kwargs["extensions"]["sni_hostname"], "hooks.example.com")
+
+    def test_smtp_starttls_uses_verified_ssl_context_and_rejects_fqdn_trailing_dot(self) -> None:
+        import ssl
+
+        # Trailing-dot FQDN forms of blocked hostnames must be rejected immediately
+        self.assertFalse(_is_safe_webhook_url("https://localhost./hook"))
+        self.assertFalse(_is_safe_webhook_url("https://LOCALHOST.../hook"))
+        self.assertFalse(_is_safe_webhook_url("https://metadata.google.internal./computeMetadata/v1/"))
+        self.assertFalse(_is_safe_webhook_url("https://metadata.internal./"))
+
+        smtp_client = MagicMock()
+        smtp_client.__enter__ = MagicMock(return_value=smtp_client)
+        smtp_client.__exit__ = MagicMock(return_value=False)
+
+        cfg = AlertingConfig(
+            smtp_host="smtp.example.com",
+            smtp_port=587,
+            smtp_user="alerts@example.com",
+            smtp_password="secret-pass",
+            smtp_from="alerts@example.com",
+            smtp_to="soc@example.com",
+        )
+        dispatcher = AlertDispatcher(cfg)
+
+        with patch("app.core.alerting.smtplib.SMTP", return_value=smtp_client):
+            ok = dispatcher._send_email("Test Alert", "Body")
+
+        self.assertTrue(ok)
+        smtp_client.starttls.assert_called_once()
+        tls_ctx = smtp_client.starttls.call_args.kwargs.get("context")
+        self.assertIsInstance(tls_ctx, ssl.SSLContext)
+        self.assertEqual(tls_ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(tls_ctx.check_hostname)
+        smtp_client.login.assert_called_once_with("alerts@example.com", "secret-pass")
+        smtp_client.send_message.assert_called_once()
+

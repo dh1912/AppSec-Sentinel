@@ -3,6 +3,8 @@
 import unittest
 from security_harness import (
     AsyncMock,
+    AttackEventModel,
+    AuditLogModel,
     BaseSecurityTestCase,
     FimBaselineModel,
     FirewallEnforcer,
@@ -29,6 +31,7 @@ from security_harness import (
     tempfile,
     timedelta,
     timezone,
+    types,
 )
 import app.runtime as app_runtime  # noqa: E402
 
@@ -165,21 +168,27 @@ class FimVulnDbRegressionTests(BaseSecurityTestCase):
             redis_mock.publish = AsyncMock()
             baselines = {resolved_in: initial_hash}
 
-            summary = await scan_fim_baselines_now(db, baselines, redis_mock)
+            with patch.object(settings, "fim_watch_paths", [watch_dir]):
+                summary = await scan_fim_baselines_now(db, baselines, redis_mock)
             self.assertEqual(summary["checked_count"], 1)
             self.assertEqual(summary["modified_count"], 1)
             self.assertEqual(row.status, "Modified")
             self.assertEqual(row.baseline_sha256, initial_hash)
 
-            # Kiểm tra deduplicate sự kiện watcher
+            # Kiểm tra deduplicate sự kiện watcher (chỉ cache sau khi server trả 2xx)
             posted = []
+
+            def _ok_post(*_a, **kw):
+                posted.append(kw["json"])
+                return types.SimpleNamespace(status_code=200)
+
             handler = IntegrityEventHandler(
                 baselines=baselines,
                 ingest_url="http://127.0.0.1:8000/api/v1/fim-alert",
                 fim_token="test-token",
                 watch_paths=[watch_dir],
             )
-            with patch("app.agent.fim_watcher.httpx.post", side_effect=lambda *a, **kw: posted.append(kw["json"])):
+            with patch("app.agent.fim_watcher.httpx.post", side_effect=_ok_post):
                 handler._check_path_integrity(inside_file, "Modified")
                 handler._check_path_integrity(inside_file, "Modified")
                 self.assertEqual(len(posted), 1)
@@ -338,8 +347,207 @@ class FimVulnDbRegressionTests(BaseSecurityTestCase):
                 settings.nginx_blocklist_path = old_block_path
                 settings.enable_iptables = old_ipt
 
+    async def test_fim_symlink_escape_blocked_in_scan_and_sync_and_report_retries_on_failure(self):
+        import httpx
 
+        with tempfile.TemporaryDirectory() as tmpdir:
+            watch_dir = os.path.join(tmpdir, "watched")
+            outside_dir = os.path.join(tmpdir, "outside")
+            os.makedirs(watch_dir, exist_ok=True)
+            os.makedirs(outside_dir, exist_ok=True)
+
+            target_path = os.path.join(watch_dir, "security.py")
+            outside_file = os.path.join(outside_dir, "secret.env")
+            with open(outside_file, "w", encoding="utf-8") as fh:
+                fh.write("TOP_SECRET=12345\n")
+            outside_hash = compute_sha256(outside_file)
+
+            # Replace monitored path with a symlink pointing outside watch_dir
+            os.symlink(outside_file, target_path)
+
+            # 1. scan_fim_baselines_now must refuse symlink and out-of-bounds paths without hashing outside file
+            row_link = FimBaselineModel(
+                file_path=target_path,
+                service_name="App",
+                baseline_sha256="a" * 64,
+                current_sha256="a" * 64,
+                status="Verified",
+            )
+            row_outside = FimBaselineModel(
+                file_path=outside_file,
+                service_name="App",
+                baseline_sha256="b" * 64,
+                current_sha256="b" * 64,
+                status="Verified",
+            )
+            added_scan = []
+            db_scan = MagicMock()
+            db_scan.execute = AsyncMock(return_value=_ScalarList([row_link, row_outside]))
+            db_scan.add = lambda obj: added_scan.append(obj)
+            db_scan.commit = AsyncMock()
+            redis_mock = MagicMock()
+            redis_mock.publish = AsyncMock()
+
+            with patch.object(settings, "fim_watch_paths", [watch_dir]):
+                summary = await scan_fim_baselines_now(db_scan, {}, redis_mock)
+
+            self.assertEqual(summary["checked_count"], 2)
+            self.assertEqual(summary["missing_count"], 2)
+            self.assertEqual(row_link.status, "Missing")
+            self.assertEqual(row_link.current_sha256, "")
+            self.assertNotEqual(row_link.current_sha256, outside_hash)
+            self.assertEqual(row_outside.status, "Missing")
+            self.assertEqual(row_outside.current_sha256, "")
+            scan_alerts = [o for o in added_scan if isinstance(o, AttackEventModel)]
+            self.assertEqual(len(scan_alerts), 2)
+            self.assertTrue(all(a.matched_pattern == "FIM_SYMLINK_OR_OUT_OF_BOUNDS" for a in scan_alerts))
+
+            # 2. sync_fim_baselines_with_db must also refuse symlink & out-of-bounds DB rows on boot
+            row_boot_link = FimBaselineModel(
+                file_path=target_path,
+                service_name="App",
+                baseline_sha256="c" * 64,
+                current_sha256="c" * 64,
+                status="Verified",
+            )
+            added_boot = []
+            db_boot = MagicMock()
+            db_boot.execute = AsyncMock(return_value=_ScalarList([row_boot_link]))
+            db_boot.add = lambda obj: added_boot.append(obj)
+            db_boot.commit = AsyncMock()
+
+            baselines_boot = await sync_fim_baselines_with_db(db_boot, [watch_dir])
+            self.assertEqual(row_boot_link.status, "Missing")
+            self.assertEqual(row_boot_link.current_sha256, "")
+            self.assertNotIn(target_path, baselines_boot)
+            boot_alerts = [o for o in added_boot if isinstance(o, AttackEventModel)]
+            self.assertEqual(len(boot_alerts), 1)
+            self.assertEqual(boot_alerts[0].matched_pattern, "FIM_SYMLINK_OR_OUT_OF_BOUNDS_ON_BOOT")
+
+            # 3. IntegrityEventHandler._report must NOT cache _last_reported on network error or non-2xx, and MUST log warning
+            real_file = os.path.join(watch_dir, "config.py")
+            with open(real_file, "w", encoding="utf-8") as fh:
+                fh.write("x = 1\n")
+            real_resolved = os.path.realpath(real_file)
+            handler = IntegrityEventHandler(
+                baselines={real_resolved: "0" * 64},
+                ingest_url="http://127.0.0.1:8000/api/v1/fim-alert",
+                fim_token="test-token",
+                watch_paths=[watch_dir],
+            )
+            calls = []
+            responses = [
+                httpx.HTTPError("connection refused"),
+                types.SimpleNamespace(status_code=503),
+                types.SimpleNamespace(status_code=200),
+            ]
+
+            def _seq_post(*_a, **kw):
+                calls.append(kw["json"])
+                outcome = responses.pop(0)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+
+            with (
+                patch("app.agent.fim_watcher.httpx.post", side_effect=_seq_post),
+                self.assertLogs("appsec.fim", level="WARNING") as cm_logs,
+            ):
+                # Attempt 1: network error -> not cached
+                handler._check_path_integrity(real_file, "Modified")
+                self.assertNotIn(real_resolved, handler._last_reported)
+                # Attempt 2: HTTP 503 -> retried, still not cached
+                handler._check_path_integrity(real_file, "Modified")
+                self.assertNotIn(real_resolved, handler._last_reported)
+                # Attempt 3: HTTP 200 -> retried, now cached
+                handler._check_path_integrity(real_file, "Modified")
+                self.assertIn(real_resolved, handler._last_reported)
+                # Attempt 4: same state -> deduplicated, no 4th HTTP POST
+                handler._check_path_integrity(real_file, "Modified")
+
+            self.assertEqual(len(calls), 3)
+            self.assertTrue(any("không thể gửi cảnh báo" in msg.lower() for msg in cm_logs.output))
+            self.assertTrue(any("HTTP 503" in msg for msg in cm_logs.output))
+
+    async def test_audit_logs_written_for_vuln_toggle_and_fim_add(self):
+        # 1. PATCH /api/v1/vulns/{vuln_id} writes vuln_status_toggle audit log
+        vuln_row = VulnFindingModel(
+            id=42,
+            finding_key="CVE-2026-1234::demo==1.0",
+            cve_id="CVE-2026-1234",
+            title="Demo Vuln",
+            component="demo==1.0",
+            cvss=8.1,
+            severity="High",
+            remediation="Upgrade",
+            status="Open",
+        )
+        added_vuln = []
+        db_v = MagicMock()
+        db_v.get = AsyncMock(return_value=vuln_row)
+        db_v.add = lambda obj: added_vuln.append(obj)
+        db_v.commit = AsyncMock()
+        req = types.SimpleNamespace(
+            client=types.SimpleNamespace(host="198.51.100.20"),
+            headers={},
+        )
+
+        res_v = await app_main.toggle_vuln_status(
+            vuln_id=42,
+            request=req,
+            db=db_v,
+            _admin={"sub": "analyst1", "role": "analyst"},
+        )
+        self.assertTrue(res_v["ok"])
+        self.assertEqual(res_v["status"], "Mitigated")
+        vuln_audits = [o for o in added_vuln if isinstance(o, AuditLogModel)]
+        self.assertEqual(len(vuln_audits), 1)
+        self.assertEqual(vuln_audits[0].action, "vuln_status_toggle")
+        self.assertEqual(vuln_audits[0].actor, "analyst1")
+        self.assertEqual(vuln_audits[0].target, "42")
+        self.assertIn("CVE-2026-1234", vuln_audits[0].details_json)
+
+        # 2. POST /api/v1/fim writes fim_add audit log
+        with tempfile.TemporaryDirectory() as tmpdir:
+            watch_dir = os.path.join(tmpdir, "watched")
+            os.makedirs(watch_dir, exist_ok=True)
+            inside_file = os.path.join(watch_dir, "app.py")
+            with open(inside_file, "w", encoding="utf-8") as fh:
+                fh.write("print('ok')\n")
+            real_path = os.path.realpath(inside_file)
+
+            added_fim = []
+            db_f = MagicMock()
+            db_f.execute = AsyncMock(side_effect=[_ScalarList([]), _ScalarList([0])])
+            db_f.add = lambda obj: added_fim.append(obj)
+            db_f.commit = AsyncMock()
+
+            async def _fake_refresh(obj):
+                obj.id = 99
+
+            db_f.refresh = _fake_refresh
+
+            with (
+                patch.object(settings, "fim_watch_paths", [watch_dir]),
+                patch("app.routers.fim._publish_fim_sync", AsyncMock()),
+            ):
+                res_f = await app_main.add_fim_file(
+                    body=app_main.FimAddRequest(path=inside_file, service="App"),
+                    request=req,
+                    db=db_f,
+                    _admin={"sub": "admin", "role": "admin"},
+                )
+
+            self.assertTrue(res_f["ok"])
+            self.assertEqual(res_f["id"], "99")
+            self.assertEqual(res_f["path"], real_path)
+            fim_audits = [o for o in added_fim if isinstance(o, AuditLogModel)]
+            self.assertEqual(len(fim_audits), 1)
+            self.assertEqual(fim_audits[0].action, "fim_add")
+            self.assertEqual(fim_audits[0].actor, "admin")
+            self.assertEqual(fim_audits[0].target, real_path)
 
 
 if __name__ == "__main__":
     unittest.main()
+

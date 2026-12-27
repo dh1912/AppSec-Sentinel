@@ -15,6 +15,7 @@ import redis.asyncio as redis
 from sqlalchemy import (
     desc,
     func,
+    or_,
     select,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -186,6 +187,7 @@ async def update_event(
                 attack_type=row.attack_type,
                 layer="Firewall iptables" if row.attack_type == "DDoS" else "WAF Nginx",
                 ttl_seconds=3600,
+                caller_ip=_safe_client_ip(request),
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail="IP của sự kiện không hợp lệ để chặn.") from exc
@@ -217,15 +219,18 @@ async def get_snapshot(
     db: AsyncSession = Depends(get_db),
     _admin: dict = Depends(require_viewer_auth),
 ):
-    enforcer = FirewallEnforcer(runtime.redis_client)
-    await enforcer.reap_expired_blocks(db)
-
+    now = datetime.now(timezone.utc)
     events = (
         await db.execute(select(AttackEventModel).order_by(desc(AttackEventModel.occurred_at)).limit(80))
     ).scalars().all()
-    blocked_ips = (
-        await db.execute(select(BlockedIpModel).order_by(desc(BlockedIpModel.blocked_at)))
+    raw_blocked_ips = (
+        await db.execute(
+            select(BlockedIpModel)
+            .where(or_(BlockedIpModel.expires_at.is_(None), BlockedIpModel.expires_at > now))
+            .order_by(desc(BlockedIpModel.blocked_at))
+        )
     ).scalars().all()
+    blocked_ips = [b for b in raw_blocked_ips if b.expires_at is None or b.expires_at > now]
     whitelist = (
         await db.execute(select(WhitelistIpModel).order_by(desc(WhitelistIpModel.added_at)))
     ).scalars().all()
@@ -239,7 +244,7 @@ async def get_snapshot(
         await db.execute(select(DetectionRuleModel).order_by(DetectionRuleModel.id))
     ).scalars().all()
 
-    cutoff_24h = datetime.now(timezone.utc) - timedelta(hours=24)
+    cutoff_24h = now - timedelta(hours=24)
     total_events_24h = int(
         (
             await db.execute(

@@ -206,6 +206,15 @@ async def add_fim_file(
         digest,
         getattr(getattr(request, "app", None), "state", None) and getattr(request.app.state, "fim_baselines", None),
     )
+    await _write_audit_log(
+        db,
+        actor=str(_admin.get("sub", "admin")),
+        actor_role=str(_admin.get("role", "admin")),
+        action="fim_add",
+        target=real_path,
+        ip_address=_safe_client_ip(request),
+        details=_audit_details(_admin, {"fim_id": str(row.id), "service": row.service_name}),
+    )
 
     return {"ok": True, "id": str(row.id), "path": real_path, "baseline_sha256": digest}
 

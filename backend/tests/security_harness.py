@@ -212,6 +212,9 @@ def _install_missing_dependency_stubs() -> None:
                 def __le__(self, other):
                     return ("le", other)
 
+                def __gt__(self, other):
+                    return ("gt", other)
+
                 def __ge__(self, other):
                     return ("ge", other)
 
@@ -220,6 +223,9 @@ def _install_missing_dependency_stubs() -> None:
 
                 def in_(self, other):
                     return ("in", other)
+
+                def is_(self, other):
+                    return ("is", other)
 
                 def is_not(self, other):
                     return ("is_not", other)
@@ -269,6 +275,7 @@ def _install_missing_dependency_stubs() -> None:
             sa.Boolean = sa.DateTime = sa.Float = sa.Integer = sa.String = sa.Text = lambda *a, **kw: None
             sa.Index = lambda name, *cols, **kw: types.SimpleNamespace(name=name, columns=cols)
             sa.desc = lambda x: x
+            sa.or_ = lambda *args: ("or", args)
             sa.func = MagicMock()
             sa.inspect = lambda *a, **kw: MagicMock()
             sa.select = lambda *a, **kw: _FakeSelect(*a)

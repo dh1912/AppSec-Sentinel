@@ -17,6 +17,7 @@ import logging
 import os
 import smtplib
 import socket
+import ssl
 import urllib.parse
 from dataclasses import dataclass, field
 from email.message import EmailMessage
@@ -69,7 +70,7 @@ def _is_safe_webhook_url(raw_url: str, *, allow_private: bool = False) -> bool:
         return False
     if not allow_private and parsed.scheme != "https":
         return False
-    hostname = (parsed.hostname or "").strip().lower()
+    hostname = (parsed.hostname or "").strip().lower().rstrip(".")
     if not hostname:
         return False
     if not allow_private and hostname in _BLOCKED_HOSTNAMES:
@@ -92,7 +93,7 @@ def _parse_webhook_target(
         return None
     parsed = urllib.parse.urlparse(raw_url.strip())
     scheme = parsed.scheme.lower()
-    hostname = (parsed.hostname or "").strip()
+    hostname = (parsed.hostname or "").strip().rstrip(".")
     default_port = 443 if scheme == "https" else 80
     try:
         port = parsed.port or default_port
@@ -410,8 +411,9 @@ class AlertDispatcher:
         msg["To"] = cfg.smtp_to
         msg.set_content(body)
         try:
+            tls_context = ssl.create_default_context()
             with smtplib.SMTP(cfg.smtp_host, cfg.smtp_port, timeout=cfg.http_timeout_seconds) as client:
-                client.starttls()
+                client.starttls(context=tls_context)
                 if cfg.smtp_user and cfg.smtp_password:
                     client.login(cfg.smtp_user, cfg.smtp_password)
                 client.send_message(msg)

@@ -3,7 +3,9 @@
 import unittest
 from security_harness import (
     AsyncMock,
+    AttackEventModel,
     BaseSecurityTestCase,
+    BlockedIpModel,
     DetectionEngine,
     DetectionRuleModel,
     FimBaselineModel,
@@ -16,6 +18,7 @@ from security_harness import (
     app_main,
     asyncio,
     compute_sha256,
+    datetime,
     invalidate_rules_cache,
     is_control_plane_path,
     os,
@@ -24,6 +27,8 @@ from security_harness import (
     redis,
     settings,
     tempfile,
+    timedelta,
+    timezone,
     types,
 )
 import app.runtime as app_runtime  # noqa: E402
@@ -724,6 +729,122 @@ class MiddlewareDetectorRegressionTests(BaseSecurityTestCase):
         finally:
             settings.trusted_proxies = old_proxies
 
+    async def test_alerts_update_event_prevents_self_block_and_snapshot_filters_without_reap(self):
+        # 1. PATCH /api/v1/events/{event_id} with action=block_ip passes caller_ip so admin cannot self-block
+        self_event = AttackEventModel(
+            event_code="EVT-SELF-BLOCK",
+            source_ip="198.51.100.10",
+            origin="Unknown",
+            method="GET",
+            endpoint="/search",
+            attack_type="SQLi",
+            severity="Critical",
+            rule_id="RULE-SQLI-01",
+            rule_name="SQLi",
+            payload="' OR 1=1--",
+            matched_pattern="SQLi",
+            status="Logged",
+            auto_blocked=False,
+        )
+        db_evt = MagicMock()
+        db_evt.execute = AsyncMock(return_value=_ScalarList([self_event]))
+        db_evt.get = AsyncMock(return_value=None)
+        db_evt.add = MagicMock()
+        db_evt.commit = AsyncMock()
+        req = types.SimpleNamespace(
+            client=types.SimpleNamespace(host="198.51.100.10"),
+            headers={},
+        )
+        old_redis = app_runtime.redis_client
+        try:
+            r_mock = MagicMock()
+            r_mock.sismember = AsyncMock(return_value=False)
+            app_runtime.redis_client = r_mock
+            res = await app_main.update_event(
+                event_id="EVT-SELF-BLOCK",
+                body=app_main.EventActionRequest(action="block_ip"),
+                request=req,
+                db=db_evt,
+                _admin={"sub": "admin", "role": "admin"},
+            )
+        finally:
+            app_runtime.redis_client = old_redis
+
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["enforcement_status"], "self_ip_protected")
+        self.assertEqual(self_event.status, "Logged")
+
+        # 2. GET /api/v1/snapshot is read-only (does NOT call reap_expired_blocks) and filters out expired blocks
+        now = datetime.now(timezone.utc)
+        active_block = BlockedIpModel(
+            ip="203.0.113.10",
+            reason="Active",
+            layer="WAF Nginx",
+            trigger_type="Auto-Rule",
+            attack_type="SQLi",
+            enforcement_status="nginx_conf_synced",
+            hit_count=1,
+            blocked_at=now - timedelta(minutes=5),
+            expires_at=now + timedelta(minutes=30),
+        )
+        perm_block = BlockedIpModel(
+            ip="203.0.113.11",
+            reason="Permanent",
+            layer="WAF Nginx",
+            trigger_type="Manual",
+            attack_type="SQLi",
+            enforcement_status="nginx_conf_synced",
+            hit_count=1,
+            blocked_at=now - timedelta(minutes=10),
+            expires_at=None,
+        )
+        expired_block = BlockedIpModel(
+            ip="203.0.113.12",
+            reason="Expired",
+            layer="WAF Nginx",
+            trigger_type="Auto-Rule",
+            attack_type="DDoS",
+            enforcement_status="nginx_conf_synced",
+            hit_count=1,
+            blocked_at=now - timedelta(hours=2),
+            expires_at=now - timedelta(minutes=5),
+        )
+
+        captured_stmts = []
+        side_effects = [
+            _ScalarList([]),                                     # events
+            _ScalarList([active_block, perm_block, expired_block]),  # blocked_ips
+            _ScalarList([]),                                     # whitelist
+            _ScalarList([]),                                     # fim_files
+            _ScalarList([]),                                     # vulns
+            _ScalarList([]),                                     # rules
+            _ScalarList([10]),                                   # totalEvents24h
+            _ScalarList([2]),                                    # criticalAlerts
+        ]
+
+        async def _capture_execute(stmt):
+            captured_stmts.append(stmt)
+            return side_effects.pop(0)
+
+        db_snap = MagicMock()
+        db_snap.execute = _capture_execute
+
+        with patch.object(app_main.FirewallEnforcer, "reap_expired_blocks", AsyncMock()) as mock_reap:
+            snap = await app_main.get_snapshot(db=db_snap, _admin={"sub": "viewer", "role": "viewer"})
+
+        mock_reap.assert_not_awaited()
+        # The blocked_ips SELECT statement must include an OR filter on expires_at
+        blocked_stmt = captured_stmts[1]
+        self.assertTrue(
+            any(isinstance(clause, tuple) and clause[0] == "or" for clause in getattr(blocked_stmt, "where_clauses", [])),
+            msg=f"Expected SQL OR filter on BlockedIpModel.expires_at, got {getattr(blocked_stmt, 'where_clauses', None)}",
+        )
+        returned_ips = [b["ip"] for b in snap["blockedIps"]]
+        self.assertEqual(returned_ips, ["203.0.113.10", "203.0.113.11"])
+        self.assertNotIn("203.0.113.12", returned_ips)
+        self.assertEqual(snap["stats"]["activeBlockedIps"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()
+

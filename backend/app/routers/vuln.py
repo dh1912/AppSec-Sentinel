@@ -111,14 +111,27 @@ async def run_vuln_scan(
 @router.patch("/api/v1/vulns/{vuln_id}")
 async def toggle_vuln_status(
     vuln_id: int,
+    request: Request = None,  # type: ignore[assignment]
     db: AsyncSession = Depends(get_db),
     _admin: dict = Depends(require_analyst_auth),
 ):
     row = await db.get(VulnFindingModel, vuln_id)
     if not row:
         raise HTTPException(status_code=404, detail="Không tìm thấy lỗ hổng.")
+    prev_status = row.status
     row.status = "Mitigated" if row.status == "Open" else "Open"
-    await db.commit()
+    await _write_audit_log(
+        db,
+        actor=str(_admin.get("sub", "analyst")),
+        actor_role=str(_admin.get("role", "analyst")),
+        action="vuln_status_toggle",
+        target=str(row.id),
+        ip_address=_safe_client_ip(request),
+        details=_audit_details(
+            _admin,
+            {"cve_id": getattr(row, "cve_id", ""), "from": prev_status, "to": row.status},
+        ),
+    )
     return {"ok": True, "id": str(row.id), "status": row.status}
 
 
