@@ -22,7 +22,7 @@ Tài liệu này mô tả mô hình đe dọa (Threat Model), ranh giới tin c�
   │  METHOD + target + body SHA-256 + identity)│
   └────────────────────────────────────────────┘
         │
-        ├──► [postgres · 172.28.0.10:5432] (Alembic 0001..0007, MultiFernet TOTP, scrypt)
+        ├──► [postgres · 172.28.0.10:5432] (Alembic 0001..0008, MultiFernet TOTP, scrypt)
         └──► [redis · 172.28.0.11:6379]    (Auth password, Blocklist, Rate Limit, BFF Nonce, FIM lock)
 ```
 

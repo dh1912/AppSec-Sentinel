@@ -28,6 +28,7 @@ from app.core.db import (
     WhitelistIpModel,
     get_db,
 )
+from app.core.observability import metrics
 from app.core.security import redact_sensitive_text
 from app.engine.detector import (
     DetectionEngine,
@@ -266,6 +267,43 @@ async def get_snapshot(
     fim_alerts = sum(1 for f in fim_files if f.status != "Verified")
     open_vulns = sum(1 for v in vulns if v.status == "Open")
 
+    minute_buckets = metrics.get_minute_buckets(minutes=15, now=now)
+    valid_minutes = {int(bucket["minute"]) for bucket in minute_buckets}
+    events_by_minute: dict[int, list[int]] = {}
+    for ev in events:
+        occurred_at = getattr(ev, "occurred_at", None)
+        if occurred_at is None:
+            continue
+        ts_utc = (
+            occurred_at.replace(tzinfo=timezone.utc)
+            if occurred_at.tzinfo is None
+            else occurred_at.astimezone(timezone.utc)
+        )
+        ev_minute = int(ts_utc.timestamp() // 60)
+        if ev_minute not in valid_minutes:
+            continue
+        counts = events_by_minute.setdefault(ev_minute, [0, 0])
+        counts[0] += 1
+        if getattr(ev, "status", "") == "Blocked":
+            counts[1] += 1
+
+    traffic_series = []
+    for bucket in minute_buckets:
+        minute_key = int(bucket["minute"])
+        req_count = int(bucket["requests"])
+        waf_blocks = int(bucket["waf_blocks"])
+        ev_total, ev_blocked = events_by_minute.get(minute_key, [0, 0])
+        blocked_count = max(waf_blocks, ev_blocked)
+        normal_rps = max(0, req_count - blocked_count)
+        traffic_series.append(
+            {
+                "time": str(bucket["time"]),
+                "normalRps": normal_rps,
+                "attackRps": ev_total,
+                "blockedCount": blocked_count,
+            }
+        )
+
     return {
         "dataSourceMode": "fastapi",
         "events": [
@@ -354,7 +392,7 @@ async def get_snapshot(
             }
             for r in rules
         ],
-        "trafficSeries": [],
+        "trafficSeries": traffic_series,
         "roadmap": [],
         "stats": {
             "totalEvents24h": total_events_24h,

@@ -131,11 +131,22 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  const activeNav = NAV_ITEMS.find((item) => item.id === activeTab) || NAV_ITEMS[0];
+  useEffect(() => {
+    if (snapshot.dataSourceMode === 'fastapi' && activeTab === 'roadmap') {
+      setActiveTab('overview');
+    }
+  }, [snapshot.dataSourceMode, activeTab]);
+
+  const visibleNavItems =
+    snapshot.dataSourceMode === 'fastapi'
+      ? NAV_ITEMS.filter((item) => item.id !== 'roadmap')
+      : NAV_ITEMS;
+
+  const activeNav = visibleNavItems.find((item) => item.id === activeTab) || visibleNavItems[0];
 
   const SidebarContent = (
     <Sidebar
-      navItems={NAV_ITEMS}
+      navItems={visibleNavItems}
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       onCloseMobile={() => setMobileMenuOpen(false)}
@@ -338,7 +349,7 @@ export default function App() {
               <RulesPanel rules={snapshot.rules} onUpdateRule={actions.handleUpdateRule} />
             )}
 
-            {activeTab === 'roadmap' && (
+            {activeTab === 'roadmap' && snapshot.dataSourceMode !== 'fastapi' && (
               <RoadmapBlueprintPanel
                 roadmap={snapshot.roadmap}
                 onToggleTask={actions.handleToggleRoadmapTask}

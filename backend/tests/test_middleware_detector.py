@@ -31,7 +31,9 @@ from security_harness import (
     timezone,
     types,
 )
+import app.routers.alerts as app_alerts  # noqa: E402
 import app.runtime as app_runtime  # noqa: E402
+from app.core.observability import metrics  # noqa: E402
 
 
 class MiddlewareDetectorRegressionTests(BaseSecurityTestCase):
@@ -849,6 +851,154 @@ class MiddlewareDetectorRegressionTests(BaseSecurityTestCase):
         self.assertEqual(returned_ips, ["203.0.113.10", "203.0.113.11"])
         self.assertNotIn("203.0.113.12", returned_ips)
         self.assertEqual(snap["stats"]["activeBlockedIps"], 2)
+
+    async def test_snapshot_traffic_series_combines_metrics_and_events(self):
+        fixed_now = datetime(2026, 6, 15, 10, 30, 15, tzinfo=timezone.utc)
+
+        class _FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now if tz is not None else fixed_now.replace(tzinfo=None)
+
+        metrics.reset()
+        try:
+            # Verify default no-arg inc_request / inc_waf_block & reset behavior
+            metrics.inc_request()
+            metrics.inc_waf_block()
+            live_buckets = metrics.get_minute_buckets(15)
+            self.assertEqual(len(live_buckets), 15)
+            self.assertEqual(sum(b["requests"] for b in live_buckets), 1)
+            self.assertEqual(sum(b["waf_blocks"] for b in live_buckets), 1)
+
+            # Verify rolling 60-minute cap and reset clearing
+            for offset in range(65):
+                metrics.inc_request(now=fixed_now - timedelta(minutes=64 - offset))
+            self.assertLessEqual(len(metrics._minute_buckets), 60)
+            metrics.reset()
+            self.assertEqual(len(metrics._minute_buckets), 0)
+
+            # Populate deterministic metrics for fixed_now: 5 requests, 2 WAF blocks
+            for _ in range(5):
+                metrics.inc_request(now=fixed_now)
+            for _ in range(2):
+                metrics.inc_waf_block(now=fixed_now)
+
+            # Also record 4 requests, 0 WAF blocks at fixed_now - 3m
+            three_mins_ago = fixed_now - timedelta(minutes=3)
+            for _ in range(4):
+                metrics.inc_request(now=three_mins_ago)
+
+            ev_current_blocked = AttackEventModel(
+                event_code="EVT-01",
+                occurred_at=fixed_now,
+                source_ip="198.51.100.10",
+                origin="External",
+                method="GET",
+                endpoint="/api/v1/health?q=1' OR 1=1--",
+                attack_type="SQLi",
+                severity="Critical",
+                rule_id="RULE-SQLI-01",
+                rule_name="SQL Injection",
+                payload="1' OR 1=1--",
+                matched_pattern="OR 1=1",
+                status="Blocked",
+                auto_blocked=True,
+            )
+            ev_current_logged = AttackEventModel(
+                event_code="EVT-02",
+                occurred_at=fixed_now,
+                source_ip="198.51.100.11",
+                origin="External",
+                method="GET",
+                endpoint="/api/v1/search?q=test",
+                attack_type="XSS",
+                severity="High",
+                rule_id="RULE-XSS-01",
+                rule_name="XSS",
+                payload="<script>",
+                matched_pattern="<script",
+                status="Logged",
+                auto_blocked=False,
+            )
+            # Naive UTC datetime at -3 minutes (tests naive timestamp safety + max(waf_blocks, ev_blocked))
+            ev_naive_3m = AttackEventModel(
+                event_code="EVT-03",
+                occurred_at=three_mins_ago.replace(tzinfo=None),
+                source_ip="198.51.100.12",
+                origin="External",
+                method="POST",
+                endpoint="/api/v1/auth/login",
+                attack_type="Brute-force",
+                severity="High",
+                rule_id="RULE-BF-01",
+                rule_name="Brute-force",
+                payload="failed login",
+                matched_pattern="bf",
+                status="Blocked",
+                auto_blocked=True,
+            )
+            # Event outside the 15-minute window should be ignored in trafficSeries
+            ev_old_25m = AttackEventModel(
+                event_code="EVT-04",
+                occurred_at=fixed_now - timedelta(minutes=25),
+                source_ip="198.51.100.13",
+                origin="External",
+                method="GET",
+                endpoint="/api/v1/health",
+                attack_type="SSRF",
+                severity="High",
+                rule_id="RULE-SSRF-01",
+                rule_name="SSRF",
+                payload="http://localhost./",
+                matched_pattern="localhost",
+                status="Blocked",
+                auto_blocked=True,
+            )
+
+            side_effects = [
+                _ScalarList([ev_current_blocked, ev_current_logged, ev_naive_3m, ev_old_25m]),
+                _ScalarList([]),
+                _ScalarList([]),
+                _ScalarList([]),
+                _ScalarList([]),
+                _ScalarList([]),
+                _ScalarList([4]),
+                _ScalarList([4]),
+            ]
+
+            async def _fake_execute(_stmt):
+                return side_effects.pop(0)
+
+            db_snap = MagicMock()
+            db_snap.execute = _fake_execute
+
+            with patch.object(app_alerts, "datetime", _FixedDateTime):
+                snap = await app_main.get_snapshot(db=db_snap, _admin={"sub": "viewer", "role": "viewer"})
+
+            series = snap["trafficSeries"]
+            self.assertEqual(len(series), 15)
+            for point in series:
+                self.assertEqual(set(point.keys()), {"time", "normalRps", "attackRps", "blockedCount"})
+                self.assertRegex(point["time"], r"^\d{2}:\d{2}$")
+
+            # Current minute (index -1 -> 10:30): 5 reqs, 2 waf_blocks, 2 events (1 Blocked, 1 Logged)
+            current_point = series[-1]
+            self.assertEqual(current_point["time"], "10:30")
+            self.assertEqual(current_point["attackRps"], 2)
+            self.assertEqual(current_point["blockedCount"], 2)
+            self.assertEqual(current_point["normalRps"], 3)
+
+            # 3 minutes ago (index -4 -> 10:27): 4 reqs, 0 waf_blocks, 1 naive Blocked event
+            minus_3m_point = series[-4]
+            self.assertEqual(minus_3m_point["time"], "10:27")
+            self.assertEqual(minus_3m_point["attackRps"], 1)
+            self.assertEqual(minus_3m_point["blockedCount"], 1)
+            self.assertEqual(minus_3m_point["normalRps"], 3)
+
+            # Old event at -25m must not be counted in the 15-minute window
+            self.assertEqual(sum(p["attackRps"] for p in series), 3)
+        finally:
+            metrics.reset()
 
 
 if __name__ == "__main__":

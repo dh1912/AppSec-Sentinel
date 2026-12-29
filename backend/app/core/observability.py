@@ -59,6 +59,7 @@ class MetricsRegistry:
     """Thread-safe Prometheus text exposition collector with zero external dependencies."""
 
     _LATENCY_BUCKETS_MS = (1.0, 5.0, 10.0, 25.0, 50.0, 100.0, 250.0, 500.0)
+    _MAX_MINUTE_BUCKETS = 60
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -68,14 +69,42 @@ class MetricsRegistry:
         self.detector_latency_count: int = 0
         self.detector_latency_sum_ms: float = 0.0
         self.detector_latency_buckets: dict[float, int] = {b: 0 for b in self._LATENCY_BUCKETS_MS}
+        self._minute_buckets: dict[int, list[int]] = {}
 
-    def inc_request(self) -> None:
+    @staticmethod
+    def _to_epoch_minute(now: datetime | None = None) -> int:
+        ref = now if now is not None else datetime.now(timezone.utc)
+        ref_utc = ref.replace(tzinfo=timezone.utc) if ref.tzinfo is None else ref.astimezone(timezone.utc)
+        return int(ref_utc.timestamp() // 60)
+
+    def _prune_minute_buckets_locked(self, current_minute: int) -> None:
+        cutoff = current_minute - (self._MAX_MINUTE_BUCKETS - 1)
+        stale_keys = [minute_key for minute_key in self._minute_buckets if minute_key < cutoff]
+        for minute_key in stale_keys:
+            del self._minute_buckets[minute_key]
+        if len(self._minute_buckets) > self._MAX_MINUTE_BUCKETS:
+            excess = len(self._minute_buckets) - self._MAX_MINUTE_BUCKETS
+            for minute_key in sorted(self._minute_buckets)[:excess]:
+                del self._minute_buckets[minute_key]
+
+    def _inc_minute_bucket_locked(self, index: int, now: datetime | None = None) -> None:
+        minute_key = self._to_epoch_minute(now)
+        bucket = self._minute_buckets.get(minute_key)
+        if bucket is None:
+            bucket = [0, 0]
+            self._minute_buckets[minute_key] = bucket
+            self._prune_minute_buckets_locked(minute_key)
+        bucket[index] += 1
+
+    def inc_request(self, now: datetime | None = None) -> None:
         with self._lock:
             self.http_requests_total += 1
+            self._inc_minute_bucket_locked(0, now=now)
 
-    def inc_waf_block(self) -> None:
+    def inc_waf_block(self, now: datetime | None = None) -> None:
         with self._lock:
             self.waf_blocks_total += 1
+            self._inc_minute_bucket_locked(1, now=now)
 
     def inc_waf_error(self) -> None:
         with self._lock:
@@ -89,6 +118,25 @@ class MetricsRegistry:
                 if elapsed_ms <= bound:
                     self.detector_latency_buckets[bound] += 1
 
+    def get_minute_buckets(self, minutes: int = 15, now: datetime | None = None) -> list[dict[str, Any]]:
+        count = max(1, min(int(minutes), self._MAX_MINUTE_BUCKETS))
+        end_minute = self._to_epoch_minute(now)
+        with self._lock:
+            result: list[dict[str, Any]] = []
+            for offset in range(count - 1, -1, -1):
+                minute_key = end_minute - offset
+                req_count, waf_block_count = self._minute_buckets.get(minute_key, [0, 0])
+                label = datetime.fromtimestamp(minute_key * 60, tz=timezone.utc).strftime("%H:%M")
+                result.append(
+                    {
+                        "minute": minute_key,
+                        "time": label,
+                        "requests": req_count,
+                        "waf_blocks": waf_block_count,
+                    }
+                )
+            return result
+
     def reset(self) -> None:
         with self._lock:
             self.http_requests_total = 0
@@ -97,6 +145,7 @@ class MetricsRegistry:
             self.detector_latency_count = 0
             self.detector_latency_sum_ms = 0.0
             self.detector_latency_buckets = {b: 0 for b in self._LATENCY_BUCKETS_MS}
+            self._minute_buckets.clear()
 
     def render_prometheus(self) -> str:
         with self._lock:
